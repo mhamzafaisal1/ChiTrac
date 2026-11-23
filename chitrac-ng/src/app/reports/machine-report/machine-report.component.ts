@@ -1,3 +1,4 @@
+import { CASCADE_REPORT_METRICS, isCascadeMachine, presentMachineMetrics } from '../../shared/utils/machine-presentation';
 import { Component, OnInit, OnDestroy, ElementRef, Renderer2, inject } from '@angular/core';
 import { ReportColumnLayoutService } from '../report-column-layout.service';
 import { reportCsv, reportCsvColumns, reportPdfTable } from '../report-columns';
@@ -21,10 +22,14 @@ import { displayInteger } from '../../shared/utils/display-number';
 import { formatDurationParts } from '../../shared/utils/duration-format';
 import { MachineReportEmailModalComponent } from './machine-report-email-modal.component';
 
+import { toDateTimeLocalInput } from '../../shared/utils/date-input';
+import { ThemeService } from '../../services/theme.service';
+import { Subscription } from 'rxjs';
 interface MachineReportGroup {
   key: string;
   summary: any;
   details: any[];
+  expandable?: boolean;
 }
 
 @Component({
@@ -48,6 +53,7 @@ interface MachineReportGroup {
 })
 
 export class MachineReportComponent implements OnInit, OnDestroy {
+  private readonly theme = inject(ThemeService);
   startTime: string = '';
   endTime: string = '';
   selectedShiftId: string | null = null;
@@ -70,7 +76,7 @@ export class MachineReportComponent implements OnInit, OnDestroy {
   isDownloadingCsv: boolean = false;
   isEmailing: boolean = false;
   showSummaryOnly: boolean = false;
-  private observer!: MutationObserver;
+  private themeSubscription?: Subscription;
 
   get displayedRows(): any[] {
     if (this.showSummaryOnly) {
@@ -94,25 +100,22 @@ export class MachineReportComponent implements OnInit, OnDestroy {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
 
-    this.endTime = this.formatDateForInput(end);
-    this.startTime = this.formatDateForInput(start);
+    this.endTime = toDateTimeLocalInput(end);
+    this.startTime = toDateTimeLocalInput(start);
 
     this.detectTheme();
 
-    this.observer = new MutationObserver(() => {
-      this.detectTheme();
-    });
-    this.observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    this.themeSubscription = this.theme.isDark$.subscribe(() => this.detectTheme());
   }
 
   ngOnDestroy() {
-    if (this.observer) {
-      this.observer.disconnect();
+    if (this.themeSubscription) {
+      this.themeSubscription.unsubscribe();
     }
   }
 
   detectTheme() {
-    const isDark = document.body.classList.contains('dark-theme');
+    const isDark = this.theme.isDark;
     this.isDarkTheme = isDark;
   }
 
@@ -163,6 +166,16 @@ export class MachineReportComponent implements OnInit, OnDestroy {
     results.forEach((machine: any) => {
       const summary = machine.machineSummary;
       if (!summary) return;
+
+      if (isCascadeMachine(machine.machine)) {
+        const row = presentMachineMetrics(this.formatMachineSummaryRow(
+          machine.machine?.name ?? '', machine.machine?.serial ?? '', summary
+        ), machine.machine, CASCADE_REPORT_METRICS);
+        formattedData.push(row);
+        this.reportGroups.push({ key: String(machine.machine?.serial ?? machine.machine?.name),
+          summary: row, details: [], expandable: false });
+        return;
+      }
 
       const itemSummaries = summary.itemSummaries;
       const items = itemSummaries != null
@@ -332,7 +345,7 @@ export class MachineReportComponent implements OnInit, OnDestroy {
 
     setTimeout(() => {
       try {
-        const csvContent = reportCsv(this.columns, this.displayedRows);
+        const csvContent = '\uFEFF' + reportCsv(this.columns, this.displayedRows);
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
       
@@ -354,14 +367,6 @@ export class MachineReportComponent implements OnInit, OnDestroy {
     }, 100);
   }
 
-  private formatDateForInput(date: Date): string {
-    const year = date.getFullYear();
-    const month = (date.getMonth() + 1).toString().padStart(2, '0');
-    const day = date.getDate().toString().padStart(2, '0');
-    const hours = date.getHours().toString().padStart(2, '0');
-    const minutes = date.getMinutes().toString().padStart(2, '0');
-    return `${year}-${month}-${day}T${hours}:${minutes}`;
-  }
 
   private async buildMachineReportPdf(): Promise<jsPDF> {
     const { jsPDF, autoTable } = await loadPdfTools();
