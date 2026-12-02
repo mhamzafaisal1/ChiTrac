@@ -44,6 +44,7 @@ export interface DeleteNodeLogsResponse {
 }
 
 export interface NodeLogStorage {
+  logPath: string;
   logSizeBytes: number;
   diskAvailableBytes: number;
 }

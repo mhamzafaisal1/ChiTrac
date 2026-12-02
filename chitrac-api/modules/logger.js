@@ -8,7 +8,7 @@ function constructor(db) {
     require('winston-daily-rotate-file');
     const path = require('path');
 
-    const logsDir = path.join(__dirname, '..', 'logs');
+    const { logsDir } = require('./config');
 
     /*let exceptionFileTransport = new winston.transports.DailyRotateFile({
         filename: path.join('logs', '/%DATE%_exception.log'),

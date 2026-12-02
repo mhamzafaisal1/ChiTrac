@@ -13,6 +13,7 @@ test('log storage counts active and rotated log files and reports filesystem spa
   t.after(() => rm(directory, { recursive: true, force: true }));
 
   const empty = await readNodeLogStorage(directory);
+  assert.equal(empty.logPath, directory);
   assert.equal(empty.logSizeBytes, 0);
   assert.ok(Number.isSafeInteger(empty.diskAvailableBytes) && empty.diskAvailableBytes >= 0);
 
@@ -74,4 +75,73 @@ test('Datafeed restart requires level 0 and waits for the fixed systemd action',
   await failed.done;
   assert.equal(failed.res.statusCode, 500);
   assert.equal(failed.res.body.success, false);
+});
+
+test('Datafeed restart failures return a message that explains the cause', async t => {
+  let failWith;
+  t.mock.method(childProcess, 'execFile', (file, args, options, callback) => callback(failWith, '', failWith.stderr || ''));
+  t.mock.method(os, 'platform', () => 'linux');
+  const controllerPath = require.resolve('../controllers/utilities');
+  delete require.cache[controllerPath];
+  t.after(() => delete require.cache[controllerPath]);
+  const logged = [];
+  const router = require('../controllers/utilities')({ logger: { info() {}, warn() {}, error: message => logged.push(message) } });
+  const route = router.stack.map(layer => layer.route).find(r => r?.path === '/datafeed/restart');
+  const [guard, action] = route.stack;
+
+  async function restartFailingWith(error) {
+    failWith = error;
+    const req = { headers: {}, authUser: { permissions: { level: 0 } } };
+    const res = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(body) { this.body = body; return this; },
+    };
+    await guard.handle(req, res, () => action.handle(req, res));
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.body.success, false);
+    return res.body.error;
+  }
+
+  function exitError(code, stderr) {
+    return Object.assign(new Error(`Command failed: sudo -n /usr/bin/systemctl restart\n${stderr}`), { code, stderr });
+  }
+
+  assert.match(await restartFailingWith(exitError(1, 'sudo: a password is required')), /sudoers rule missing/);
+  assert.match(await restartFailingWith(exitError(1, 'Sorry, user chitrac is not allowed to execute \'/usr/bin/systemctl restart chitrac-datafeed-api.service\' as root on alpha.')), /sudoers rule missing/);
+  assert.match(await restartFailingWith(exitError(5, 'Failed to restart chitrac-datafeed-api.service: Unit chitrac-datafeed-api.service not found.')), /chitrac-datafeed-api\.service was not found/);
+  assert.match(await restartFailingWith(exitError(5, 'Fehler: Unit nicht gefunden.')), /was not found/, 'exit code 5 is recognised without English output');
+  assert.match(await restartFailingWith(exitError(1, 'Job for chitrac-datafeed-api.service failed because the control process exited with error code.')), /failed to start/);
+  assert.match(await restartFailingWith(Object.assign(new Error('spawn sudo ENOENT'), { code: 'ENOENT' })), /sudo is not available/);
+  assert.match(await restartFailingWith(Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM', stderr: '' })), /timed out/);
+  assert.match(await restartFailingWith(exitError(1, 'something unexpected')), /Could not confirm/);
+
+  assert.ok(logged.some(message => message.includes('a password is required')), 'raw stderr is kept in the server log');
+});
+
+test('the Node.js log folder follows the install location and the Datafeed unit name is configurable but safe', t => {
+  const configPath = require.resolve('../modules/config');
+  const original = process.env.DATAFEED_SERVICE_NAME;
+  const warn = t.mock.method(console, 'warn', () => {});
+  t.after(() => {
+    if (original === undefined) delete process.env.DATAFEED_SERVICE_NAME;
+    else process.env.DATAFEED_SERVICE_NAME = original;
+    delete require.cache[configPath];
+  });
+  function loadConfig(serviceName) {
+    if (serviceName === undefined) delete process.env.DATAFEED_SERVICE_NAME;
+    else process.env.DATAFEED_SERVICE_NAME = serviceName;
+    delete require.cache[configPath];
+    return require('../modules/config');
+  }
+
+  const defaults = loadConfig('');
+  assert.equal(defaults.logsDir, path.join(__dirname, '..', 'logs'));
+  assert.equal(defaults.datafeedServiceName, 'chitrac-datafeed-api.service');
+  assert.equal(loadConfig('chitrac-datafeed').datafeedServiceName, 'chitrac-datafeed.service');
+  assert.equal(loadConfig('datafeed@site2.service').datafeedServiceName, 'datafeed@site2.service');
+  for (const unsafe of ['--force', 'a b.service', '../etc/x.service', 'x.service; reboot']) {
+    assert.equal(loadConfig(unsafe).datafeedServiceName, 'chitrac-datafeed-api.service', unsafe);
+  }
+  assert.equal(warn.mock.callCount(), 4);
 });

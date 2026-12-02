@@ -306,14 +306,24 @@ Root-only utility endpoint for backing up the configured ChiTrac MongoDB databas
 
 ## Datafeed API Restart
 
-`POST /api/utilities/datafeed/restart` lets a level-0 user restart the local `chitrac-datafeed-api.service` from Settings Utilities on Linux.
+`POST /api/utilities/datafeed/restart` lets a level-0 user restart the local Datafeed API systemd unit from Settings Utilities on Linux. Other platforms get `501`. A restart is refused (`409`) while another restart is running or a server reboot is scheduled, and a reboot is refused while a restart is running.
 
-On each Linux host that exposes this action, grant the OS account running `chitrac-server` permission to restart this unit without a password. Add the following rule with `visudo`, replacing `<api-user>` with that account:
+The unit name comes from `DATAFEED_SERVICE_NAME` in `chitrac-api/.env` and defaults to `chitrac-datafeed-api.service`. A value without `.service` gets it appended. Anything that is not a plain unit name (spaces, paths, a leading `-`) is ignored with a startup warning and the default is used.
+
+Every Linux site that should support this action needs a sudoers rule for the OS account running `chitrac-server`. Install it with the server, before the site loses SSH access, because it cannot be added from the web UI. Add it with `visudo`, replacing `<api-user>` and, if changed, the unit name:
 
 ```sudoers
 <api-user> ALL=(root) NOPASSWD: /usr/bin/systemctl restart chitrac-datafeed-api.service
 ```
 
-The route runs `sudo -n /usr/bin/systemctl restart chitrac-datafeed-api.service`. Missing permission causes the request to fail because `sudo -n` cannot prompt. A successful response means systemd completed the restart job. Application health requires a separate check.
+The route runs `sudo -n /usr/bin/systemctl restart <unit>`. A successful response means systemd completed the restart job; application health needs a separate check. On failure the page shows the cause: sudoers rule missing, unit not found (systemctl exit code 5), failed to start, timed out after 120 seconds, or `sudo` not installed. The raw exit code and stderr are written to the server log.
+
+## Node.js Log Storage
+
+`GET /api/utilities/logs/nodejs/storage` (level 0) returns `{ logPath, logSizeBytes, diskAvailableBytes }`. The Settings Utilities page loads it once when it opens and again after a log cleanup deletes files.
+
+- `logPath` is `config.logsDir`: the `logs` folder of the running `chitrac-api` install, the same folder the logger writes to. Log cleanup (`POST /api/utilities/logs/delete-old-nodejs`) uses the same folder.
+- `logSizeBytes` totals top-level `.log`, `.log.N` and `.gz` files in that folder.
+- `diskAvailableBytes` is the space available to the API user on the filesystem holding that folder (`df` "Avail").
 
 

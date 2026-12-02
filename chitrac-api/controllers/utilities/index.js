@@ -35,8 +35,32 @@ try {
 }
 
 const USB_MOUNT_PATH = "/media/usb";
-const CHITRAC_LOGS_PATH = "/srv/chitrac-server/chitrac-api/logs";
-const DATAFEED_UNIT = "chitrac-datafeed-api.service";
+const CHITRAC_LOGS_PATH = config.logsDir;
+const DATAFEED_UNIT = config.datafeedServiceName;
+const SYSTEMCTL_UNIT_NOT_FOUND_EXIT_CODE = 5;
+
+// Turns a failed `sudo -n systemctl restart` into a message an on-site user can act on.
+// Exit codes are checked before output text because they do not depend on the system language.
+function describeDatafeedRestartError(error) {
+  const output = `${error?.stderr || ""} ${error?.message || ""}`;
+
+  if (error?.code === "ENOENT") {
+    return "sudo is not available on this server.";
+  }
+  if (error?.killed) {
+    return "The restart timed out. The Datafeed API may still be restarting; check again shortly.";
+  }
+  if (/password is required|not allowed to execute|is not in the sudoers/i.test(output)) {
+    return "This server is not permitted to restart the Datafeed API (sudoers rule missing).";
+  }
+  if (error?.code === SYSTEMCTL_UNIT_NOT_FOUND_EXIT_CODE || /unit \S+ not found|could not be found/i.test(output)) {
+    return `Datafeed service ${DATAFEED_UNIT} was not found on this server.`;
+  }
+  if (/job for \S+ failed/i.test(output)) {
+    return "The Datafeed API failed to start. Check its service logs.";
+  }
+  return "Could not confirm that the Datafeed API restarted. Check the service status.";
+}
 const DEFAULT_CHITRAC_DATABASE_NAME = "chitrac";
 const USB_MOUNT_RETRY_COUNT = 5;
 const USB_MOUNT_RETRY_DELAY_MS = 1500;
@@ -2543,8 +2567,9 @@ function constructor(server) {
       logger.warn("Level 0 user restarted the Datafeed API from web utilities.");
       return res.json({ success: true, message: "Datafeed API restarted." });
     } catch (error) {
-      logger.error("Could not confirm Datafeed API restart:", error);
-      return res.status(500).json({ success: false, error: "Could not confirm that the Datafeed API restarted. Check the service status." });
+      const stderr = String(error.stderr || "").trim();
+      logger.error(`Could not confirm Datafeed API restart (exit ${error.code ?? "unknown"}): ${stderr || error.message}`);
+      return res.status(500).json({ success: false, error: describeDatafeedRestartError(error) });
     } finally {
       datafeedRestartInProgress = false;
     }

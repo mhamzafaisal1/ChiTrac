@@ -22,7 +22,7 @@ async function readNodeLogStorage(logDirectory) {
     }
   }
 
-  return { logSizeBytes, diskAvailableBytes: filesystem.bavail * filesystem.bsize };
+  return { logPath: logDirectory, logSizeBytes, diskAvailableBytes: filesystem.bavail * filesystem.bsize };
 }
 
 module.exports = { readNodeLogStorage };

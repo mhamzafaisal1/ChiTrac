@@ -289,7 +289,7 @@
 
       <mat-card-content>
         <p>
-          Deletes log files in /srv/chitrac-server/chitrac-api/logs whose filenames are dated on or before the selected day.
+          Deletes log files in {{ nodeLogStorage?.logPath || 'the ChiTrac API logs folder' }} whose filenames are dated on or before the selected day.
         </p>
 
         <div class="log-storage-details" role="status">
