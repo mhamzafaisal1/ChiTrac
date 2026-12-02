@@ -141,6 +141,22 @@
   margin-top: 8px;
 }
 
+.log-storage-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 12px 0 8px;
+
+  > div {
+    display: grid;
+    gap: 4px;
+  }
+
+  span {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 .config-export-actions {
   align-items: stretch;
   flex-direction: column;
@@ -179,6 +195,10 @@
   border-radius: 4px;
   background: #e8f5e9;
   color: #1b5e20;
+
+  > mat-icon {
+    flex-shrink: 0;
+  }
 
   &.unavailable {
     background: #fff8e1;

@@ -304,4 +304,16 @@ Root-only utility endpoint for backing up the configured ChiTrac MongoDB databas
 **Backend Files:**
 - `controllers/utilities/index.js`
 
+## Datafeed API Restart
+
+`POST /api/utilities/datafeed/restart` lets a level-0 user restart the local `chitrac-datafeed-api.service` from Settings Utilities on Linux.
+
+On each Linux host that exposes this action, grant the OS account running `chitrac-server` permission to restart this unit without a password. Add the following rule with `visudo`, replacing `<api-user>` with that account:
+
+```sudoers
+<api-user> ALL=(root) NOPASSWD: /usr/bin/systemctl restart chitrac-datafeed-api.service
+```
+
+The route runs `sudo -n /usr/bin/systemctl restart chitrac-datafeed-api.service`. Missing permission causes the request to fail because `sudo -n` cannot prompt. A successful response means systemd completed the restart job. Application health requires a separate check.
+
 

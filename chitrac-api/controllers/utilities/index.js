@@ -22,6 +22,7 @@ const {
   exportConfigCollections,
 } = require("../../utils/configExport");
 const { REBOOT_DELAY_SECONDS, createLinuxRebootScheduler } = require("../../utils/rebootScheduler");
+const { readNodeLogStorage } = require("../../utils/nodeLogStorage");
 
 const { recordTimestamp, overlap } = require("../../utils/records");
 
@@ -35,6 +36,7 @@ try {
 
 const USB_MOUNT_PATH = "/media/usb";
 const CHITRAC_LOGS_PATH = "/srv/chitrac-server/chitrac-api/logs";
+const DATAFEED_UNIT = "chitrac-datafeed-api.service";
 const DEFAULT_CHITRAC_DATABASE_NAME = "chitrac";
 const USB_MOUNT_RETRY_COUNT = 5;
 const USB_MOUNT_RETRY_DELAY_MS = 1500;
@@ -50,6 +52,7 @@ function constructor(server) {
   const passport = server.passport;
   let mountInProgress = null;
   let backupInProgress = null;
+  let datafeedRestartInProgress = false;
   const rebootScheduler = createLinuxRebootScheduler({ spawn, execFile });
 
   function getBearerToken(req) {
@@ -61,6 +64,10 @@ function constructor(server) {
   }
 
   function hasUtilitiesAccess(req) {
+    if (req.authUser) {
+      return req.authUser.local?.username === "root" || hasPermissionLevel(req.authUser, 0);
+    }
+
     if (
       req.isAuthenticated?.() &&
       (req.user?.local?.username === "root" || hasPermissionLevel(req.user, 0))
@@ -2482,6 +2489,10 @@ function constructor(server) {
       });
     }
 
+    if (datafeedRestartInProgress) {
+      return res.status(409).json({ success: false, error: "A Datafeed API restart is already in progress." });
+    }
+
     try {
       const status = await rebootScheduler.schedule();
       logger.warn(`Level 0 user scheduled server reboot in ${REBOOT_DELAY_SECONDS} seconds from web utilities route.`);
@@ -2514,6 +2525,38 @@ function constructor(server) {
         error: "Failed to schedule server reboot",
         details: error.message
       });
+    }
+  });
+
+  router.post("/datafeed/restart", requireRoot, async (req, res) => {
+    if (os.platform() !== "linux") {
+      return res.status(501).json({ success: false, error: "Datafeed API restart is available only on Linux." });
+    }
+
+    if (datafeedRestartInProgress || rebootScheduler.getStatus().scheduled) {
+      return res.status(409).json({ success: false, error: "A Datafeed API restart or server reboot is already in progress." });
+    }
+
+    datafeedRestartInProgress = true;
+    try {
+      await runCommand("sudo", ["-n", "/usr/bin/systemctl", "restart", DATAFEED_UNIT]);
+      logger.warn("Level 0 user restarted the Datafeed API from web utilities.");
+      return res.json({ success: true, message: "Datafeed API restarted." });
+    } catch (error) {
+      logger.error("Could not confirm Datafeed API restart:", error);
+      return res.status(500).json({ success: false, error: "Could not confirm that the Datafeed API restarted. Check the service status." });
+    } finally {
+      datafeedRestartInProgress = false;
+    }
+  });
+
+  router.get("/logs/nodejs/storage", requireRoot, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      return res.json(await readNodeLogStorage(CHITRAC_LOGS_PATH));
+    } catch (error) {
+      logger.error("Failed to read Node.js log storage:", error);
+      return res.status(500).json({ error: "Log storage information is unavailable." });
     }
   });
 
