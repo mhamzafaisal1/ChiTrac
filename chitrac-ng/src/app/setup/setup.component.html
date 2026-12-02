@@ -1,0 +1,26 @@
+<main class="setup" aria-labelledby="setup-title">
+  <section class="setup-panel">
+    <h1 id="setup-title">ChiTrac setup</h1>
+
+    @if (mode() === 'unavailable') {
+      <p role="alert">{{ feedback() || 'Could not check ChiTrac’s configuration. Check the connection.' }}</p>
+      <p class="setup-retry" role="status">Checking again automatically…</p>
+      <button type="button" [disabled]="checking()" (click)="checkNow()">{{ checking() ? 'Checking…' : 'Check now' }}</button>
+    } @else {
+      @if (mode() === 'setup') {
+        <p>ChiTrac’s configuration needs to be initialized. Load the bundled defaults to fill empty configuration collections and keep existing data.</p>
+      }
+
+      <div class="setup-status" role="status">
+        @switch (mode()) {
+          @case ('seeding') { <p>Loading the default configuration…</p> }
+          @case ('restarting') { <p>Defaults are loaded. Waiting for ChiTrac to restart…</p> }
+        }
+      </div>
+      @if (feedback()) {
+        <p class="setup-error" role="alert">{{ feedback() }}</p>
+      }
+      <button type="button" [disabled]="mode() !== 'setup'" (click)="loadDefaults()">Load defaults</button>
+    }
+  </section>
+</main>

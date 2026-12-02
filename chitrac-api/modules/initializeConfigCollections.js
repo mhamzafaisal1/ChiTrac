@@ -2,6 +2,8 @@ const defaults = require('../defaults');
 const { cloneDefaultDocuments } = require('../defaults/utils');
 const { initializeAlarms } = require('./initializeAlarms');
 
+const DEFAULT_DOCUMENT_KEYS = ['machine', 'item', 'status', 'operator', 'shift', 'user'];
+
 const DEFAULT_COLLECTION_NAMES = Object.freeze({
   machineCollectionName: 'config-machine',
   itemCollectionName: 'config-item',
@@ -39,7 +41,16 @@ function collectionNames(config) {
   return names;
 }
 
-// Pure database initialization shared by API startup and the standalone CLI.
+async function emptyDefaultCollections(db, config = {}) {
+  const names = collectionNames(config);
+  // Maintenance shifts have no defaults, and legacy faults are a migration source.
+  const required = [...DEFAULT_DOCUMENT_KEYS, 'alarm'].map(key => names[`${key}CollectionName`]);
+  const documents = await Promise.all(required.map(name =>
+    db.collection(name).findOne({}, { projection: { _id: 1 } })));
+  return required.filter((_, index) => documents[index] === null);
+}
+
+// Pure database initialization shared by first-run setup and the standalone CLI.
 // No server, logger connection, timers, runtime collections or preferences.
 async function initializeConfigCollections(db, config = {}, { onResult = () => {}, onError } = {}) {
   const names = collectionNames(config);
@@ -48,8 +59,7 @@ async function initializeConfigCollections(db, config = {}, { onResult = () => {
     let result;
     try { result = await initialize(); }
     catch (error) {
-      // Standalone callers fail fast. API startup explicitly supplies a logger
-      // callback to retain its per-collection best-effort initialization.
+      // Web setup and the CLI fail fast. Callers may opt into per-collection reporting.
       if (!onError) throw error;
       onError(error, name);
       results.push({ collection: name, status: 'failed', error: error.message });
@@ -58,7 +68,7 @@ async function initializeConfigCollections(db, config = {}, { onResult = () => {
     results.push(result);
     onResult(result);
   }
-  for (const key of ['machine', 'item', 'status', 'operator', 'shift', 'user']) {
+  for (const key of DEFAULT_DOCUMENT_KEYS) {
     const name = names[`${key}CollectionName`];
     await initializeCollection(name, async () => {
       const collection = await ensureCollection(db, name);
@@ -84,4 +94,4 @@ async function initializeConfigCollections(db, config = {}, { onResult = () => {
   return results;
 }
 
-module.exports = { initializeConfigCollections, ensureCollection, DEFAULT_COLLECTION_NAMES };
+module.exports = { emptyDefaultCollections, initializeConfigCollections, ensureCollection, DEFAULT_COLLECTION_NAMES };

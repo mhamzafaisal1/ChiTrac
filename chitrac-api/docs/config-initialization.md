@@ -18,9 +18,9 @@ It seeds missing or empty `config-machine`, `config-item`, `config-status`, `con
 `config-shift`, `config-user`, and `config-alarm` collections from the bundled defaults. It also
 creates `config-shift-maintenance` empty because there are no bundled maintenance shifts.
 Populated collections are skipped, including customized records and independent alarm flags.
-MongoDB generates fresh ObjectIds for bundled defaults; numeric IDs and BSON Date timestamps are
-preserved through the same conversion used at API startup. Bundled default user accounts are the
-same as API startup; their credential fields are never printed by the initializer.
+MongoDB generates fresh ObjectIds for bundled defaults. The CLI and the setup page use the same
+conversion to preserve numeric IDs and BSON Date timestamps. The initializer never prints user
+credential fields.
 
 When alarms are missing or empty, existing `config-fault` documents take precedence over bundled
 alarm defaults. Their IDs and dates are preserved and `fault: true, stop: true` are added. The
@@ -33,13 +33,26 @@ reported failure before retrying; populated collections will remain unchanged. R
 initialization once before starting services rather than running multiple seeders simultaneously.
 The script contains no reset, drop, overwrite or delete operation.
 
-API startup calls the same `initializeConfigCollections` module using its configured collection
-names. Its existing runtime collection and system-preference setup remains outside this module.
-API startup supplies an `onError` callback: each collection failure is logged and remaining
-collections are still attempted, preserving best-effort startup. Standalone callers omit that
-callback, so initialization stops at the first failure and the CLI exits with a nonzero code.
 The standalone script creates no runtime/session/count collections, system preferences, migrations
 for unrelated records, analytics indexes, web servers, or background jobs.
+
+## First-run web setup
+
+On startup, `chitrac-server` checks the seven configuration collections with bundled defaults.
+If any are missing or empty, the server serves the setup page and `/api/init` only. Maintenance
+shifts can remain empty. The legacy fault collection is a migration source and does not determine
+readiness. A database read error stops startup.
+
+Open ChiTrac in a browser and select **Load defaults**. The setup action uses the same initializer
+as the CLI with the server's configured collection names. It preserves populated collections and
+stops at the first error. After successful initialization, the server closes its setup listeners,
+reruns startup, and opens the normal API following a fresh configuration check. The service keeps
+its process ID, so this transition works with or without a service manager or restart permission.
+Sites can also preseed with the CLI before starting `chitrac-server`.
+
+Setup is available before login. Run it on a trusted installer network, and review the bundled
+accounts and change default credentials before exposing a new installation to users. Run only one
+initializer against a database at a time, including when choosing between the CLI and the web page.
 
 ## Copying to another repository
 

@@ -1,0 +1,144 @@
+import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, flush, tick } from '@angular/core/testing';
+import { INITIAL_SETUP_MODE, SETUP_RETRY_INTERVAL_MS, SetupComponent } from './setup.component';
+
+const RETRY_MS = 100;
+
+function reply(status: number, body: unknown): Promise<Response> {
+  return Promise.resolve({ status, ok: status >= 200 && status < 300, json: () => Promise.resolve(body) } as Response);
+}
+const normal = () => reply(404, { code: 'INIT_MODE_UNAVAILABLE' });
+const offline = () => Promise.reject(new TypeError('Failed to fetch'));
+type FetchResult = () => Promise<Response>;
+
+describe('SetupComponent', () => {
+  let fetchSpy: jasmine.Spy;
+
+  function create(initialMode: 'setup' | 'unavailable' | 'restarting') {
+    TestBed.configureTestingModule({
+      imports: [SetupComponent],
+      providers: [
+        { provide: INITIAL_SETUP_MODE, useValue: initialMode },
+        { provide: SETUP_RETRY_INTERVAL_MS, useValue: RETRY_MS }
+      ]
+    });
+    const fixture: ComponentFixture<SetupComponent> = TestBed.createComponent(SetupComponent);
+    const reload = spyOn(fixture.componentInstance as any, 'reload');
+    fixture.detectChanges();
+    return { fixture, reload, text: () => (fixture.nativeElement as HTMLElement).textContent ?? '' };
+  }
+
+  /** Answers each fetch call in order; responses are created only when fetch is called. */
+  function respondInOrder(...results: FetchResult[]): void {
+    const queue = [...results];
+    fetchSpy.and.callFake(() => {
+      const next = queue.length > 1 ? queue.shift()! : queue[0];
+      return next();
+    });
+  }
+
+  beforeEach(() => {
+    fetchSpy = spyOn(window, 'fetch');
+  });
+
+  it('keeps checking an unreachable server and opens ChiTrac once it answers', fakeAsync(() => {
+    respondInOrder(offline, offline, normal);
+    const { reload, text } = create('unavailable');
+    expect(text()).toContain('Checking again automatically');
+
+    tick(RETRY_MS * 2);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(reload).not.toHaveBeenCalled();
+
+    tick(RETRY_MS);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(reload).toHaveBeenCalledTimes(1);
+  }));
+
+  it('shows the setup page when a retry finds the server in setup mode', fakeAsync(() => {
+    respondInOrder(offline, () => reply(200, { state: 'setup' }));
+    const { fixture, reload, text } = create('unavailable');
+
+    tick(RETRY_MS * 2);
+    fixture.detectChanges();
+    expect(reload).not.toHaveBeenCalled();
+    expect(text()).toContain('needs to be initialized');
+    const button = (fixture.nativeElement as HTMLElement).querySelector('button') as HTMLButtonElement;
+    expect(button.textContent).toContain('Load defaults');
+    expect(button.disabled).toBeFalse();
+
+    tick(RETRY_MS * 5);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  }));
+
+  it('stops checking after the page is closed', fakeAsync(() => {
+    fetchSpy.and.callFake(offline);
+    const { fixture } = create('unavailable');
+    tick(RETRY_MS * 2);
+    fixture.destroy();
+    const calls = fetchSpy.calls.count();
+    tick(RETRY_MS * 5);
+    expect(fetchSpy.calls.count()).toBe(calls);
+  }));
+
+  it('loads defaults, waits through the restart and opens ChiTrac', fakeAsync(() => {
+    respondInOrder(() => reply(202, { state: 'restarting' }), offline, normal);
+    const { fixture, reload, text } = create('setup');
+
+    ((fixture.nativeElement as HTMLElement).querySelector('button') as HTMLButtonElement).click();
+    tick();
+    fixture.detectChanges();
+    expect(text()).toContain('Waiting for ChiTrac to restart');
+    const [url, options] = fetchSpy.calls.first().args as [string, RequestInit];
+    expect(url).toBe('/api/init/defaults');
+    expect(options.method).toBe('POST');
+
+    tick(2000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    flush();
+  }));
+
+  it('falls back to automatic retries when the restart takes too long', fakeAsync(() => {
+    fetchSpy.and.callFake(offline);
+    const { fixture, reload, text } = create('restarting');
+
+    tick(61000);
+    fixture.detectChanges();
+    expect(text()).toContain('taking longer than expected');
+    expect(text()).toContain('Checking again automatically');
+
+    fetchSpy.and.callFake(normal);
+    tick(RETRY_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
+    discardPeriodicTasks();
+  }));
+
+  it('Check now opens ChiTrac right away when the server is back', fakeAsync(() => {
+    respondInOrder(normal);
+    const { fixture, reload } = create('unavailable');
+
+    ((fixture.nativeElement as HTMLElement).querySelector('button') as HTMLButtonElement).click();
+    tick();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+    flush();
+  }));
+
+  it('Check now keeps the retry screen when the server is still down', fakeAsync(() => {
+    respondInOrder(offline);
+    const { fixture, reload, text } = create('unavailable');
+
+    ((fixture.nativeElement as HTMLElement).querySelector('button') as HTMLButtonElement).click();
+    tick();
+    fixture.detectChanges();
+    expect(reload).not.toHaveBeenCalled();
+    expect(text()).toContain('still unreachable');
+    expect(text()).toContain('Checking again automatically');
+
+    respondInOrder(normal);
+    tick(RETRY_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+    flush();
+  }));
+});
