@@ -1,3 +1,6 @@
+@if (wizardOpen) {
+  <app-setup-wizard (canceled)="wizardOpen = false" (accepted)="customSetupAccepted($event)" />
+} @else {
 <main class="setup" aria-labelledby="setup-title">
   <section class="setup-panel">
     <h1 id="setup-title">ChiTrac setup</h1>
@@ -20,7 +23,13 @@
       @if (feedback()) {
         <p class="setup-error" role="alert">{{ feedback() }}</p>
       }
-      <button type="button" [disabled]="mode() !== 'setup'" (click)="loadDefaults()">Load defaults</button>
+      <div class="setup-actions">
+        <button type="button" [disabled]="mode() !== 'setup'" (click)="loadDefaults()">Load defaults</button>
+        @if (mode() === 'setup') {
+          <button type="button" class="secondary-action" (click)="wizardOpen = true">Configure manually</button>
+        }
+      </div>
     }
   </section>
 </main>
+}

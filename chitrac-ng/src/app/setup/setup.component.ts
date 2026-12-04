@@ -1,5 +1,6 @@
 import { Component, InjectionToken, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { loadDefaultConfiguration, readStartupMode, type StartupMode } from './setup-api';
+import { SetupWizardComponent } from './setup-wizard.component';
 
 type SetupMode = Exclude<StartupMode, 'normal'> | 'unavailable';
 export const INITIAL_SETUP_MODE = new InjectionToken<SetupMode>('Initial ChiTrac setup mode');
@@ -11,6 +12,7 @@ export const SETUP_RETRY_INTERVAL_MS = new InjectionToken<number>('ChiTrac setup
 
 @Component({
   selector: 'ct-root',
+  imports: [SetupWizardComponent],
   templateUrl: './setup.component.html',
   styleUrl: './setup.component.scss'
 })
@@ -18,6 +20,7 @@ export class SetupComponent implements OnInit, OnDestroy {
   protected readonly mode = signal(inject(INITIAL_SETUP_MODE));
   protected readonly feedback = signal('');
   protected readonly checking = signal(false);
+  protected wizardOpen = false;
   private readonly retryIntervalMs = inject(SETUP_RETRY_INTERVAL_MS);
   private retrying = false;
   private destroyed = false;
@@ -64,6 +67,11 @@ export class SetupComponent implements OnInit, OnDestroy {
       this.mode.set('setup');
       this.feedback.set(error instanceof Error ? error.message : 'Loading defaults did not finish. Try again.');
     }
+  }
+
+  protected customSetupAccepted(mode: 'seeding' | 'restarting' | 'normal'): void {
+    this.wizardOpen = false;
+    this.continueWith(mode);
   }
 
   protected reload(): void {

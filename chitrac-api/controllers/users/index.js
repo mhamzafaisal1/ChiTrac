@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { ObjectId } = require('mongodb');
 const config = require('../../modules/config');
 const { findPermittedUser, getPermissionLevel } = require('../../modules/permissions');
+const { isValidPasswordLength, passwordLengthError } = require('../../modules/passwordPolicy');
 const { getEmailValidationError } = require('../../utils/emailValidation');
 const { sendPasswordResetEmail } = require('../../modules/passwordResetEmail');
 const {
@@ -16,8 +17,6 @@ module.exports = function(server) {
   const db = server.db;
   const logger = server.logger;
   const userCollection = db.collection(config.userCollectionName);
-  const PASSWORD_MIN_LENGTH = 6;
-  const PASSWORD_MAX_LENGTH = 64;
   const verifyJwtMiddleware = createVerifyJwtMiddleware(server);
 
   function requirePermissionLevel(requiredLevel) {
@@ -107,13 +106,6 @@ module.exports = function(server) {
     return [];
   }
 
-  function isValidPasswordLength(password) {
-    return password.length >= PASSWORD_MIN_LENGTH && password.length <= PASSWORD_MAX_LENGTH;
-  }
-
-  function passwordLengthError() {
-    return `Password must be between ${PASSWORD_MIN_LENGTH} and ${PASSWORD_MAX_LENGTH} characters`;
-  }
 
   function normalizeUserTimestamps(user) {
     const now = new Date();

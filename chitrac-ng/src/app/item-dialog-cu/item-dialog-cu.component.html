@@ -42,7 +42,7 @@
       <input matInput type="number" formControlName="weight" />
     </mat-form-field>
 
-    <div class="photo-field">
+    <div class="photo-field" *ngIf="!dialogData.draftMode">
       <div class="photo-preview" *ngIf="selectedPhotoPreview || getPhotoUrl(item.photo)">
         <img [src]="selectedPhotoPreview || getPhotoUrl(item.photo)" alt="Item image preview" />
       </div>
@@ -62,7 +62,7 @@
     <br />
     <mat-slide-toggle labelPosition="before" formControlName="active">Active</mat-slide-toggle>
     <br />
-    <mat-checkbox formControlName="applyAfterMachinesOffline">
+    <mat-checkbox *ngIf="!dialogData.draftMode" formControlName="applyAfterMachinesOffline">
       Apply these changes after all machines are done running
     </mat-checkbox>
   </mat-dialog-content>

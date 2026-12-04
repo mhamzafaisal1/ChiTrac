@@ -11,9 +11,10 @@ async function startForConfigurationState({
   startSetup,
   startNormal,
   findEmptyCollections = emptyDefaultCollections,
+  hasPendingSetup = async () => false,
 }) {
-  const emptyCollections = await findEmptyCollections(db, config);
-  if (emptyCollections.length) {
+  const [emptyCollections, pending] = await Promise.all([findEmptyCollections(db, config), hasPendingSetup(db)]);
+  if (emptyCollections.length || pending) {
     await startSetup(emptyCollections);
     return 'setup';
   }

@@ -94,4 +94,4 @@ async function initializeConfigCollections(db, config = {}, { onResult = () => {
   return results;
 }
 
-module.exports = { emptyDefaultCollections, initializeConfigCollections, ensureCollection, DEFAULT_COLLECTION_NAMES };
+module.exports = { collectionNames, emptyDefaultCollections, initializeConfigCollections, ensureCollection, DEFAULT_COLLECTION_NAMES };

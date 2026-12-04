@@ -56,3 +56,7 @@ button:disabled {
   background: transparent;
   color: inherit;
 }
+
+.setup-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+.secondary-action { background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 48%, transparent); }
+.secondary-action:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }

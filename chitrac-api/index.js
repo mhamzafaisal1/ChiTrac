@@ -47,6 +47,7 @@ server.cache = {
 server.defaults = require('./defaults');
 const { ensureCollection: ensureDbCollection } = require('./modules/initializeConfigCollections');
 const { startForConfigurationState, closeListeners } = require('./modules/startupMode');
+const { readPendingSetup } = require('./modules/customConfigurationSetup');
 
 const cookieParser = require('cookie-parser');
 const bodyParser = require('body-parser');
@@ -186,6 +187,7 @@ async function startServer() {
     await startForConfigurationState({
         db,
         config,
+        hasPendingSetup: readPendingSetup,
         startSetup: emptyCollections => startInitServer(createApp(), emptyCollections),
         startNormal: () => startNormalServer(createApp()),
     });

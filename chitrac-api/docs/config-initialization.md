@@ -54,6 +54,28 @@ Setup is available before login. Run it on a trusted installer network, and revi
 accounts and change default credentials before exposing a new installation to users. Run only one
 initializer against a database at a time, including when choosing between the CLI and the web page.
 
+## Custom setup wizard
+
+Open ChiTrac on the trusted installer network and select **Configure manually**. Setup is available
+before login while the database needs configuration. The setup endpoints are unavailable once the
+normal API starts.
+
+The wizard covers machines, items, operators, shifts, and users. Each **Load defaults** button
+fills only the current browser draft. Existing collections are read-only in the wizard. The Users
+defaults offer the `hfaisal`, `rivaniszyn`, and `root` accounts with a default-password marker.
+The server resolves the presets without sending credentials to the browser. Custom passwords use the
+usual 6–64 character rule and a new user collection needs an active Root account. Change the default
+passwords before opening the site to users. Item images and password-reset email are available from
+normal Settings after setup.
+
+**Save and restart** validates the complete draft and applies it to empty collections. It fills empty
+status and alarm collections from the bundled defaults. Existing records are preserved. Until you
+confirm, the draft exists only in the browser and is discarded on refresh. After confirmation, the
+server stores a resumable write plan with hashed user passwords. If a write fails after the plan has
+been saved, select **Retry save and restart** on Review. If you closed the page, reopen the wizard to
+return to Review. Do not run the CLI or edit the same collections during an active setup. A pending
+plan keeps the API in setup mode until all planned writes complete.
+
 ## Copying to another repository
 
 Copy these files together, preserving their relative paths:
