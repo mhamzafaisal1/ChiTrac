@@ -9,12 +9,20 @@
         @if (!busy) { <button type="button" mat-flat-button (click)="loadOptions()">Try again</button> }
       </div>
     } @else {
-      <ol class="wizard-progress" aria-label="Setup progress">
-        @for (section of steps; track section.key; let index = $index) {
-          <li [attr.aria-current]="stepIndex === index ? 'step' : null" [class.completed]="stepIndex > index">{{ section.label }}</li>
-        }
-        <li [attr.aria-current]="isReview ? 'step' : null">Review</li>
-      </ol>
+      <nav class="wizard-toolbar" aria-label="Setup wizard navigation">
+        <ol class="wizard-progress" aria-label="Setup progress">
+          @for (section of steps; track section.key; let index = $index) {
+            <li [attr.aria-current]="stepIndex === index ? 'step' : null" [class.completed]="stepIndex > index">{{ section.label }}</li>
+          }
+          <li [attr.aria-current]="isReview ? 'step' : null">Review</li>
+        </ol>
+        <div class="actions step-navigation">
+          <button type="button" mat-button (click)="options.pending || !stepIndex ? exit() : goTo(stepIndex - 1)" [disabled]="busy || editorOpen">Back</button>
+          @if (!isReview) {
+            <button type="button" mat-flat-button (click)="goTo(stepIndex + 1)" [disabled]="busy || editorOpen || !canAdvance(step.key)">{{ step.key === 'user' ? 'Review' : 'Next' }}</button>
+          }
+        </div>
+      </nav>
 
       @if (isReview) {
         <h1 id="wizard-title" tabindex="-1">Review configuration</h1>
@@ -36,7 +44,6 @@
         <p>ChiTrac fills empty status and alarm collections during setup.</p>
         @if (error) { <p class="notice" role="alert">{{ error }}</p> }
         <div class="actions">
-          <button type="button" mat-button (click)="options.pending ? exit() : goTo(stepIndex - 1)" [disabled]="busy">Back</button>
           <button type="button" mat-flat-button (click)="submit()" [disabled]="busy">{{ busy ? 'Saving configuration…' : options.pending ? 'Retry save and restart' : 'Save and restart' }}</button>
         </div>
       } @else {
@@ -61,10 +68,6 @@
           <p class="step-notice">Include an active {{ options.roles[0] }} and choose a default or custom password for every account.</p>
         }
         @if (error) { <p class="notice step-notice" role="alert">{{ error }}</p> }
-        <div class="actions step-navigation">
-          <button type="button" mat-button (click)="stepIndex ? goTo(stepIndex - 1) : exit()" [disabled]="editorOpen">Back</button>
-          <button type="button" mat-flat-button (click)="goTo(stepIndex + 1)" [disabled]="editorOpen || !canAdvance(step.key)">{{ step.key === 'user' ? 'Review' : 'Next' }}</button>
-        </div>
       }
     }
   </section>

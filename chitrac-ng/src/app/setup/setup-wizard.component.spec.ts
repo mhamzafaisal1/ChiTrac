@@ -52,6 +52,10 @@ describe('SetupWizardComponent', () => {
 
     open();
     expect(root().querySelector('h1')?.textContent).toContain('Machines');
+    const toolbar = root().querySelector('.wizard-toolbar')!;
+    expect(toolbar.contains(findButton('Back')!)).toBeTrue();
+    expect(toolbar.contains(findButton('Next')!)).toBeTrue();
+    expect(findButton('Next')?.disabled).toBeTrue();
     expect(root().querySelector('.cud-buttons button')).toBe(findButton('Load Defaults'));
     click('Load Defaults');
     expect(findButton('Load Defaults')?.disabled).toBeTrue();

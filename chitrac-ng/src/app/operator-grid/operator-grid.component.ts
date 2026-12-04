@@ -137,7 +137,9 @@ export class OperatorGridComponent implements OnInit, OnDestroy {
     if (this.setupDraft) {
       if (this.setupDraft.locked() || operator?.id === 0) return;
       const data = structuredClone(operator ?? { ...this.emptyOperator, id: nextDraftId(this.setupDraft.read(), 100000) });
-      const dialogRef = this.dialog.open(OperatorDialogCuComponent, { data, disableClose: true });
+      const dialogRef = this.dialog.open(OperatorDialogCuComponent, {
+        data: { ...data, editingDraft: operator !== null }, disableClose: true
+      });
       this.setupDialogHandlers(dialogRef, operator);
       return;
     }

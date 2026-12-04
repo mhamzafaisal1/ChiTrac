@@ -9,8 +9,8 @@ import { defer, EMPTY, Subscription } from 'rxjs';
 import { PageLoadStateComponent } from '../components/page-load-state/page-load-state.component';
 import { share, catchError } from 'rxjs/operators';
 
-import { MachineConfig, MIN_MACHINE_SERIAL } from '../shared/models/machine.model';
-import { nextDraftId, SetupDraft } from '../setup/setup-draft';
+import { MachineConfig } from '../shared/models/machine.model';
+import { SetupDraft } from '../setup/setup-draft';
 import { ConfigurationService } from '../configuration.service';
 import { MachineDialogCuComponent } from '../machine-dialog-cu/machine-dialog-cu.component';
 
@@ -134,7 +134,6 @@ export class MachineGridComponent implements OnInit, OnDestroy {
   openDialog(machine: MachineConfig | null): void {
     if (this.setupDraft?.locked()) return;
     const data = structuredClone(machine || this.emptyMachine);
-    if (!machine && this.setupDraft) data.id = nextDraftId(this.setupDraft.read(), MIN_MACHINE_SERIAL);
     const dialogRef = this.dialog.open(MachineDialogCuComponent, {
       data: this.setupDraft ? { ...data, editingDraft: machine !== null } : data,
       disableClose: true

@@ -1,11 +1,11 @@
-import { Component, inject, model, OnInit, EventEmitter, Output, ViewChild, ElementRef } from '@angular/core';
+import { Component, DestroyRef, inject, OnInit, EventEmitter, Output } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule, FormControl, FormGroup, ReactiveFormsModule, Validators, FormArray, FormBuilder } from '@angular/forms';
 
 import { MatButtonModule } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
-  MatDialog,
   MatDialogActions,
   MatDialogClose,
   MatDialogContent,
@@ -19,8 +19,6 @@ import { MatIconModule } from '@angular/material/icon';
 
 /*** Model Imports */
 import { OperatorConfig, NameObject } from '../shared/models/operator.model';
-
-import { debounceTime, distinctUntilChanged } from "rxjs/operators";
 
 @Component({
     selector: 'app-operator-dialog-cu',
@@ -43,46 +41,38 @@ import { debounceTime, distinctUntilChanged } from "rxjs/operators";
 })
 
 export class OperatorDialogCuComponent implements OnInit {
-  @Output() submitEvent = new EventEmitter();
+  @Output() submitEvent = new EventEmitter<OperatorConfig>();
 
   readonly dialogRef = inject(MatDialogRef<OperatorDialogCuComponent>);
   readonly dialogData = inject(MAT_DIALOG_DATA);
+  private readonly destroyRef = inject(DestroyRef);
   operator: OperatorConfig;
   operatorName: string;
   error: any = null;
-  idControl: FormControl;
   
   useComplexName: boolean = false;
   operatorFormGroup: FormGroup;
   complexNameFormGroup: FormGroup;
   private fb = new FormBuilder();
 
-  @ViewChild('submit') submit: ElementRef;
-
-  onSubmit() {
-    console.log('submit');
-    this.submit.nativeElement.click();
-  }
-  
   ngOnInit() {
     if (this.dialogData.error) {
       this.error = Object.assign({}, this.dialogData.error);
       delete this.dialogData.error;
     }
-    this.operator = Object.assign({}, this.dialogData);
+    const { editingDraft, ...data } = this.dialogData;
+    this.operator = Object.assign({}, data);
     
     // Check if name is already a complex object
     const nameIsObject = typeof this.operator.name === 'object' && this.operator.name !== null;
     this.useComplexName = nameIsObject;
     
-    if (typeof this.operator.name === 'string') {
+    if ((this.operator._id || editingDraft) && typeof this.operator.name === 'string') {
       this.operatorName = this.operator.name;
-    } else if (nameIsObject) {
-      const nameObj = this.operator.name as any;
+    } else if ((this.operator._id || editingDraft) && nameIsObject) {
+      const nameObj = this.operator.name as NameObject;
       this.operatorName = [nameObj.first, nameObj.surname].filter(Boolean).join(' ') || 'Unknown';
     }
-    
-    this.idControl = new FormControl();
     
     // Initialize simple name form
     const simpleName = typeof this.operator.name === 'string' ? this.operator.name : '';
@@ -95,7 +85,7 @@ export class OperatorDialogCuComponent implements OnInit {
     });
 
     // Initialize complex name form
-    const nameObj = nameIsObject ? (this.operator.name as any) : {};
+    const nameObj: NameObject = nameIsObject ? this.operator.name as NameObject : {};
     const additionalSurnamesArray = (nameObj.additionalSurnames || []).map((surname: string) => this.fb.control(surname));
     
     this.complexNameFormGroup = this.fb.group({
@@ -108,37 +98,37 @@ export class OperatorDialogCuComponent implements OnInit {
       additionalSurnames: this.fb.array(additionalSurnamesArray),
       lastFirst: [nameObj.lastFirst || false]
     });
+    this.connectMiddleNameFields();
 
     if (this.error) {
       this.operatorFormGroup.markAsDirty();
       this.complexNameFormGroup.markAsDirty();
     }
+  }
 
-    // Subscribe to simple name changes
-    this.operatorFormGroup.valueChanges.pipe(
-        debounceTime(100),
-        distinctUntilChanged()
-      ).subscribe(res => {
-        this.operator.id = res.id;
-        if (!this.useComplexName) {
-          this.operator.name = res.name;
-        }
-        this.operator.active = res.active;
-        console.log('Simple form updated:', res);
-        console.log('Operator object:', this.operator);
-      });
+  private connectMiddleNameFields(): void {
+    const middleName = this.complexNameFormGroup.get('middle');
+    const middleInitial = this.complexNameFormGroup.get('middleInitial');
+    const initialOf = (name: string) => Array.from(name.trim())[0] ?? '';
+    const quiet = { emitEvent: false };
 
-    // Subscribe to complex name changes
-    this.complexNameFormGroup.valueChanges.pipe(
-        debounceTime(100),
-        distinctUntilChanged()
-      ).subscribe(res => {
-        if (this.useComplexName) {
-          this.operator.name = res;
-        }
-        console.log('Complex form updated:', res);
-        console.log('Operator object:', this.operator);
-      });
+    if (middleName.value.trim()) {
+      if (!middleInitial.value.trim()) middleInitial.setValue(initialOf(middleName.value), quiet);
+      middleInitial.disable(quiet);
+    } else if (middleInitial.value.trim()) {
+      middleName.disable(quiet);
+    }
+
+    middleName.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(name => {
+      const initial = initialOf(name);
+      middleInitial.setValue(initial, quiet);
+      if (initial) middleInitial.disable(quiet);
+      else middleInitial.enable(quiet);
+    });
+    middleInitial.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(initial => {
+      if (initial.trim()) middleName.disable(quiet);
+      else middleName.enable(quiet);
+    });
   }
 
   toggleComplexName() {
@@ -151,15 +141,11 @@ export class OperatorDialogCuComponent implements OnInit {
       nameControl?.clearValidators();
       nameControl?.updateValueAndValidity();
       
-      if (typeof this.operator.name === 'string') {
-        // Try to parse simple name into first and surname
-        const parts = this.operator.name.trim().split(/\s+/);
-        if (parts.length > 0) {
-          this.complexNameFormGroup.patchValue({
-            first: parts[0],
-            surname: parts.slice(1).join(' ') || ''
-          });
-        }
+      const name = nameControl.value?.trim();
+      const { first, surname } = this.complexNameFormGroup.getRawValue();
+      if (name && !first && !surname) {
+        const [firstName, ...lastName] = name.split(/\s+/);
+        this.complexNameFormGroup.patchValue({ first: firstName, surname: lastName.join(' ') });
       }
     } else {
       // Simple mode: restore required validators
@@ -169,25 +155,14 @@ export class OperatorDialogCuComponent implements OnInit {
   }
 
   get isFormValid(): boolean {
-    if (this.useComplexName) {
-      // Complex mode: both forms must be valid
-      const isValid = this.operatorFormGroup.valid && this.complexNameFormGroup.valid;
-      console.log('Complex mode validation:', {
-        operatorValid: this.operatorFormGroup.valid,
-        complexValid: this.complexNameFormGroup.valid,
-        overallValid: isValid,
-        operatorErrors: this.operatorFormGroup.errors,
-        complexErrors: this.complexNameFormGroup.errors
-      });
-      return isValid;
-    } else {
-      // Simple mode: only main form needs to be valid
-      console.log('Simple mode validation:', {
-        valid: this.operatorFormGroup.valid,
-        errors: this.operatorFormGroup.errors
-      });
-      return this.operatorFormGroup.valid;
-    }
+    return this.operatorFormGroup.valid && (!this.useComplexName || this.complexNameFormGroup.valid);
+  }
+
+  submitOperator(): void {
+    if (!this.isFormValid) return;
+    const values = this.operatorFormGroup.getRawValue();
+    const name = this.useComplexName ? this.complexNameFormGroup.getRawValue() : values.name;
+    this.submitEvent.emit(Object.assign(this.operator, { id: values.id, active: values.active, name }));
   }
 
   get additionalSurnamesFormArray(): FormArray {
@@ -202,11 +177,4 @@ export class OperatorDialogCuComponent implements OnInit {
     this.additionalSurnamesFormArray.removeAt(index);
   }
 
-  getDisplayName(): string {
-    if (typeof this.operator.name === 'string') {
-      return this.operator.name;
-    }
-    const nameObj = this.operator.name as any;
-    return [nameObj.first, nameObj.surname].filter(Boolean).join(' ') || 'Unknown';
-  };
 }

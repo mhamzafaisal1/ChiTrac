@@ -48,4 +48,31 @@ describe('OperatorDialogCuComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Name Details');
     expect(component.operatorFormGroup.valid).toBeTrue();
   }));
+
+  it('derives and saves the disabled middle initial from the full middle name', () => {
+    component.toggleComplexName();
+    fixture.detectChanges();
+    const middle = component.complexNameFormGroup.get('middle');
+    const initial = component.complexNameFormGroup.get('middleInitial');
+    const submitted = jasmine.createSpy('submitted');
+    component.submitEvent.subscribe(submitted);
+
+    middle.setValue('  Marie');
+    expect(initial.disabled).toBeTrue();
+    expect(initial.value).toBe('M');
+    component.submitOperator();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('h2').textContent.trim()).toBe('Create New Operator');
+    expect(submitted).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+      name: jasmine.objectContaining({ middle: '  Marie', middleInitial: 'M' }),
+    }));
+
+    middle.setValue('');
+    expect(initial.enabled).toBeTrue();
+    expect(initial.value).toBe('');
+    initial.setValue('J');
+    expect(middle.disabled).toBeTrue();
+    initial.setValue('');
+    expect(middle.enabled).toBeTrue();
+  });
 });
