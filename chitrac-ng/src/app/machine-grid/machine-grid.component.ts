@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, Input, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { BaseTableColumnOptions, BaseTableComponent } from '../components/base-table/base-table.component';
 import { MatDividerModule } from '@angular/material/divider';
@@ -9,7 +9,8 @@ import { defer, EMPTY, Subscription } from 'rxjs';
 import { PageLoadStateComponent } from '../components/page-load-state/page-load-state.component';
 import { share, catchError } from 'rxjs/operators';
 
-import { MachineConfig } from '../shared/models/machine.model';
+import { MachineConfig, MIN_MACHINE_SERIAL } from '../shared/models/machine.model';
+import { nextDraftId, SetupDraft } from '../setup/setup-draft';
 import { ConfigurationService } from '../configuration.service';
 import { MachineDialogCuComponent } from '../machine-dialog-cu/machine-dialog-cu.component';
 
@@ -31,6 +32,7 @@ export class MachineGridComponent implements OnInit, OnDestroy {
   machines: MachineConfig[] = [];
   isLoading = true;
   selectedRow: MachineConfig | null = null;
+  @Input() setupDraft?: SetupDraft<MachineConfig>;
   sub: Subscription;
   readonly displayedColumns = ['ID', 'Name', 'IP Address', 'Lanes', 'Stations', 'Type', 'Polled', 'Simulated', 'Active'];
   readonly pageSizes = [5, 10, 25, 100];
@@ -89,6 +91,10 @@ export class MachineGridComponent implements OnInit, OnDestroy {
   );
 
   ngOnInit(): void {
+    if (this.setupDraft) {
+      this.getMachinesSubFunction(this.setupDraft.read());
+      return;
+    }
     this.sub = this.getMachines.subscribe({
       next: this.getMachinesSubFunction,
       error: (err) => {
@@ -119,13 +125,21 @@ export class MachineGridComponent implements OnInit, OnDestroy {
 
   retryLoad(): void { this.refreshTable(); }
 
+  loadDraftDefaults(): void {
+    if (!this.setupDraft) return;
+    this.setupDraft.loadDefaults();
+    this.getMachinesSubFunction(this.setupDraft.read());
+  }
+
   openDialog(machine: MachineConfig | null): void {
+    if (this.setupDraft?.locked()) return;
     const data = structuredClone(machine || this.emptyMachine);
+    if (!machine && this.setupDraft) data.id = nextDraftId(this.setupDraft.read(), MIN_MACHINE_SERIAL);
     const dialogRef = this.dialog.open(MachineDialogCuComponent, {
-      data,
+      data: this.setupDraft ? { ...data, editingDraft: machine !== null } : data,
       disableClose: true
     });
-    this.setupDialogHandlers(dialogRef);
+    this.setupDialogHandlers(dialogRef, machine);
   }
 
   formatIpAddress(machine: MachineConfig): string {
@@ -138,9 +152,15 @@ export class MachineGridComponent implements OnInit, OnDestroy {
     return Array.isArray(values) ? values.join(', ') : '';
   }
 
-  private setupDialogHandlers(dialogRef: any): void {
+  private setupDialogHandlers(dialogRef: any, machine: MachineConfig | null = null): void {
     dialogRef.afterClosed().subscribe((dialogMachine: MachineConfig | null) => {
       if (!dialogMachine) {
+        return;
+      }
+      if (this.setupDraft) {
+        this.setupDraft.save(machine, dialogMachine);
+        this.selectedRow = null;
+        this.getMachinesSubFunction(this.setupDraft.read());
         return;
       }
 
@@ -174,6 +194,11 @@ export class MachineGridComponent implements OnInit, OnDestroy {
   }
 
   deleteMachine(machine: MachineConfig): void {
+    if (this.setupDraft) {
+      this.setupDraft.remove(machine);
+      this.getMachinesSubFunction(this.setupDraft.read());
+      return;
+    }
     if (machine) {
       this.configurationService.deleteMachineConfig(machine._id).subscribe({
         next: (res) => {

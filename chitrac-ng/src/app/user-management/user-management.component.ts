@@ -1,4 +1,5 @@
-import { Component, OnInit, TemplateRef, ViewChild, inject } from '@angular/core';
+import { Component, Input, OnInit, TemplateRef, ViewChild, inject } from '@angular/core';
+import { DraftUser, SetupDraft } from '../setup/setup-draft';
 import { SettingsService } from '../services/settings.service';
 import { CommonModule } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -50,6 +51,10 @@ const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-
   styleUrl: './user-management.component.scss'
 })
 export class UserManagementComponent implements OnInit {
+  @Input() setupDraft?: SetupDraft<DraftUser>;
+  @Input() setupRoles: string[] = [];
+  @Input() setupDefaultUsers: string[] = [];
+  protected draftDefaultPassword = false;
   private readonly settings = inject(SettingsService);
   users: ManagedUser[] = [];
   readonly displayedColumns = ['Username', 'Email', 'Level', 'Status', 'Updated', 'Actions'];
@@ -95,11 +100,57 @@ export class UserManagementComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.userFormGroup.valueChanges.subscribe(() => {
+      if (this.draftDefaultPassword && !this.canUseDefaultPassword) this.setDefaultPassword(false);
+      this.validatePasswordConfirmation();
+    });
+    if (this.setupDraft) {
+      this.currentPermissionLevel = 0;
+      this.roleOptions = this.setupRoles.map((name, level) => ({ name, level }));
+      this.refreshDraft();
+      return;
+    }
     this.userService.user.subscribe(user => {
       this.currentPermissionLevel = this.userService.getPermissionLevel(user);
     });
-    this.userFormGroup.valueChanges.subscribe(() => this.validatePasswordConfirmation());
     this.loadUsers();
+  }
+
+  private refreshDraft(): void {
+    this.users = (this.setupDraft?.read() ?? []).map<ManagedUser>(row => ({
+      _id: row.username, username: row.username, email: row.email ?? '', role: row.role, active: row.active,
+      permissions: { level: this.setupRoles.indexOf(row.role) }, groups: [], restrictions: [],
+      createdAt: null, updatedAt: null,
+    }));
+    this.selectedUser = null;
+  }
+
+  loadDraftDefaults(): void {
+    this.setupDraft?.loadDefaults();
+    this.refreshDraft();
+  }
+
+  protected selectUser(user: ManagedUser): void {
+    if (this.setupDraft) this.selectedUser = user;
+    else this.editUser(user);
+  }
+
+  private selectedDraftUser(): DraftUser | undefined {
+    return this.setupDraft?.read().find(user => user.username === this.selectedUser?._id);
+  }
+
+  protected hasDefaultPassword(user: ManagedUser): boolean {
+    return this.setupDraft?.read().some(row => row.username === user._id && row.usesDefaultPassword) ?? false;
+  }
+
+  protected get canUseDefaultPassword(): boolean {
+    return Boolean(this.setupDraft && this.setupDefaultUsers.includes(this.userFormGroup.controls.username.value?.trim() ?? ''));
+  }
+
+  protected setDefaultPassword(enabled: boolean): void {
+    this.draftDefaultPassword = enabled;
+    if (enabled) this.userFormGroup.patchValue({ password: '', confirmPassword: '' }, { emitEvent: false });
+    this.configurePasswordValidators(!enabled && !this.selectedDraftUser()?.password);
   }
 
   loadUsers(): void {
@@ -118,6 +169,7 @@ export class UserManagementComponent implements OnInit {
   }
 
   newUser(): void {
+    if (this.setupDraft?.locked()) return;
     this.selectedUser = null;
     this.resetUserForm();
     this.openUserDialog();
@@ -132,6 +184,7 @@ export class UserManagementComponent implements OnInit {
   }
 
   private resetUserForm(): void {
+    this.draftDefaultPassword = false;
     this.configurePasswordValidators(true);
     this.userFormGroup.reset({
       username: '',
@@ -144,6 +197,7 @@ export class UserManagementComponent implements OnInit {
   }
 
   editUser(user: ManagedUser): void {
+    if (this.setupDraft?.locked()) return;
     this.selectedUser = user;
     this.configurePasswordValidators(false);
     this.userFormGroup.reset({
@@ -154,10 +208,12 @@ export class UserManagementComponent implements OnInit {
       password: '',
       confirmPassword: ''
     });
+    if (this.setupDraft) this.setDefaultPassword(Boolean(this.selectedDraftUser()?.usesDefaultPassword));
     this.openUserDialog();
   }
 
   saveUser(): void {
+    if (this.setupDraft?.locked()) return;
     if (this.userFormGroup.invalid) {
       this.userFormGroup.markAllAsTouched();
       return;
@@ -181,6 +237,21 @@ export class UserManagementComponent implements OnInit {
     if (password) {
       payload.password = password;
       payload.confirmPassword = `${value.confirmPassword || ''}`;
+    }
+
+    if (this.setupDraft) {
+      const previous = this.selectedDraftUser();
+      const next: DraftUser = {
+        username: payload.username,
+        email: payload.email,
+        role: payload.role ?? '',
+        active: payload.active !== false,
+        ...(this.draftDefaultPassword ? { usesDefaultPassword: true } : { password: payload.password || previous?.password }),
+      };
+      this.setupDraft.save(previous ?? null, next);
+      this.closeUserDialog();
+      this.refreshDraft();
+      return;
     }
 
     if (!this.selectedUser && !payload.password) {
@@ -210,6 +281,7 @@ export class UserManagementComponent implements OnInit {
   }
 
   sendPasswordReset(): void {
+    if (this.setupDraft) return;
     const user = this.selectedUser;
     if (!user || !user.email || this.isSendingReset) return;
     if (!confirm(`Email a password reset link to ${user.email}?`)) return;
@@ -228,7 +300,14 @@ export class UserManagementComponent implements OnInit {
   }
 
   deleteUser(user: ManagedUser): void {
+    if (this.setupDraft?.locked()) return;
     if (!confirm(`Delete ${user.username}?`)) return;
+    if (this.setupDraft) {
+      const previous = this.setupDraft.read().find(row => row.username === user._id);
+      if (previous) this.setupDraft.remove(previous);
+      this.refreshDraft();
+      return;
+    }
 
     this.userManagementService.deleteUser(user._id).subscribe({
       next: () => {

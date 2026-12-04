@@ -42,6 +42,22 @@ function memoryDb(initial = {}) {
 
 const config = { userPermissionsLevels };
 
+test('setup requires five-digit machine serials and accepts a machine without a type', async () => {
+  const db = memoryDb();
+  const { templates } = await readWizard(db, config);
+  const machine = templates.machine[0];
+  const serial = machine.id;
+  delete machine.type;
+  machine.id = 9999;
+  await assert.rejects(applyCustomSetup(db, config, templates, false), { step: 'machine' });
+  assert.equal(db.records.size, 0);
+
+  machine.id = serial;
+  await applyCustomSetup(db, config, templates, false);
+  const saved = db.records.get('config-machine').find(row => row.id === serial);
+  assert.equal(saved.type, undefined);
+});
+
 test('loads only safe browser templates and applies them without changing a populated collection', async () => {
   const siteItems = [{ id: 1234, name: 'Site item' }];
   const db = memoryDb({ 'config-item': siteItems });

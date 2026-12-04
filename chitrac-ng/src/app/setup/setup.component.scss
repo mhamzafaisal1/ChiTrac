@@ -1,62 +1,20 @@
-:host {
-  display: block;
-  color: var(--theme-color-text);
+@use '../styles/navigation-grid';
+
+:host { color: var(--theme-color-text); }
+
+.setup-header {
+  min-height: 60px;
+  padding: 4px 14px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  background: var(--theme-color-header-background);
+  color: var(--theme-color-header-icon);
 }
 
-.setup {
-  display: grid;
-  min-height: 100svh;
-  place-items: center;
-  padding: clamp(1rem, 5vw, 3rem);
-  background: var(--theme-color-surface);
-}
-
-.setup-panel {
-  width: min(100%, 35rem);
-  padding: clamp(1.25rem, 5vw, 2.5rem);
-  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
-  border-radius: 1rem;
-  background: var(--theme-color-surface-container);
-}
-
-h1 {
-  margin: 0 0 .75rem;
-  font-size: 1.75rem;
-  font-weight: 650;
-  letter-spacing: -.02em;
-}
-
-p {
-  margin: 0 0 1.25rem;
-  line-height: 1.6;
-}
-
-.setup-status p,
-.setup-error {
-  font-weight: 600;
-}
-
-button {
-  min-height: 2.75rem;
-  padding: .5rem 1.15rem;
-  border: 1px solid transparent;
-  border-radius: 1.5rem;
-  background: #154984;
-  color: #fff;
-  font: inherit;
-  font-weight: 650;
-}
-
-button:hover:not(:disabled) { background: #103a6c; }
-button:active:not(:disabled) { background: #0c2b51; }
-button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
-
-button:disabled {
-  border-color: color-mix(in srgb, currentColor 35%, transparent);
-  background: transparent;
-  color: inherit;
-}
-
-.setup-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
-.secondary-action { background: transparent; color: inherit; border-color: color-mix(in srgb, currentColor 48%, transparent); }
-.secondary-action:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
+.setup-brand { font-size: 1.3rem; color: var(--sg-color-primary-blue); }
+.setup-mode { flex: 1; padding: .7rem 1rem; border-radius: 4px; background: var(--sg-color-blue-gray-medium-300); }
+.setup-theme { display: flex; align-items: center; gap: .5rem; }
+.setup-note { margin: 16px 0 0; }
+.setup-status { max-width: 38rem; padding: 1rem; background: var(--theme-color-surface-container); }

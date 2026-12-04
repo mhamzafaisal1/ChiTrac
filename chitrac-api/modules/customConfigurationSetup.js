@@ -10,6 +10,7 @@ const { stampInit, stampInactive } = require('../schemas/timestampsSchema').util
 const { SYSTEM_TIMEZONE } = require('../utils/time');
 const { collectionNames, emptyDefaultCollections, ensureCollection } = require('./initializeConfigCollections');
 const { isValidPasswordLength, passwordLengthError } = require('./passwordPolicy');
+const { MIN_MACHINE_SERIAL } = require('../schemas/machine');
 
 const steps = ['machine', 'item', 'operator', 'shift', 'user'];
 const setupUsernames = ['hfaisal', 'rivaniszyn', 'root'];
@@ -150,6 +151,7 @@ function configDocument(step, row, now) {
     return { ...cloneDefaultDocuments([reservedOperator])[0], timestamps: timestampFields(reservedOperator.active, now) };
   }
   if (step === 'operator' && row.id < 100000) throw new Error('Operator IDs must be at least 100000.');
+  if (step === 'machine' && row.id < MIN_MACHINE_SERIAL) throw new Error('Enter a machine serial number with at least five digits.');
   if (row.id < 1) throw new Error('Enter a valid numeric ID.');
   if (typeof row.active !== 'boolean') throw new Error('Select whether this record is active.');
   if (step !== 'operator' && (typeof names !== 'string' || !names || names.length > 150)) throw new Error('Enter a name up to 150 characters.');

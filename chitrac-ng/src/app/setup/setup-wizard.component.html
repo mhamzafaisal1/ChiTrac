@@ -1,5 +1,5 @@
 <main class="wizard" aria-labelledby="wizard-title">
-  <section class="wizard-panel" [attr.aria-busy]="busy">
+  <section class="wizard-panel" [class.wizard-settings]="options && !isReview" [attr.aria-busy]="busy">
     @if (!options) {
       <h1 id="wizard-title" tabindex="-1">Configure ChiTrac</h1>
       @if (busy) { <p role="status">Loading setup options…</p> }
@@ -33,72 +33,37 @@
             </li>
           }
         </ul>
-        <p class="secondary">ChiTrac fills empty status and alarm collections during setup.</p>
+        <p>ChiTrac fills empty status and alarm collections during setup.</p>
         @if (error) { <p class="notice" role="alert">{{ error }}</p> }
         <div class="actions">
           <button type="button" mat-button (click)="options.pending ? exit() : goTo(stepIndex - 1)" [disabled]="busy">Back</button>
           <button type="button" mat-flat-button (click)="submit()" [disabled]="busy">{{ busy ? 'Saving configuration…' : options.pending ? 'Retry save and restart' : 'Save and restart' }}</button>
         </div>
       } @else {
-        @let shift = shiftEditor;
-        @let editor = userEditor;
-        <h1 id="wizard-title" tabindex="-1">{{ step.label }}</h1>
-        <p>{{ step.description }}</p>
+        <h1 id="wizard-title" tabindex="-1" class="visually-hidden">{{ step.label }}</h1>
         @if (isConfigured(step.key)) {
-          <p class="notice">This site already has {{ step.label.toLowerCase() }} configured. Setup will keep the existing records.</p>
-        } @else if (shift) {
-          <app-shift-crud [draftMode]="true" [editorMode]="shift.initial ? 'edit' : 'add'" [initialShift]="shift.initial"
-            (draftSaved)="saveShift($event)" (canceled)="shiftEditor = null" />
-        } @else if (editor) {
-          <form class="fields" (ngSubmit)="saveUser()">
-            <label class="field">Username <input name="username" [ngModel]="editor.draft.username" (ngModelChange)="changeUsername($event)" autocomplete="off" required minlength="4"></label>
-            <label class="field">Email (optional) <input type="email" name="email" [(ngModel)]="editor.draft.email" autocomplete="off"></label>
-            <label class="field">Role
-              <select name="role" [(ngModel)]="editor.draft.role" required>
-                @for (role of options.roles; track role) { <option [value]="role">{{ role }}</option> }
-              </select>
-            </label>
-            <label class="checkbox"><input type="checkbox" name="active" [(ngModel)]="editor.draft.active"> Active account</label>
-            @if (canUseDefaultPassword(editor.draft.username)) {
-              <label class="checkbox"><input type="checkbox" name="usesDefaultPassword" [ngModel]="editor.draft.usesDefaultPassword ?? false" (ngModelChange)="changeDefaultPassword($event)"> Use default password</label>
-            }
-            @if (!editor.draft.usesDefaultPassword) {
-              <label class="field">Password <input type="password" name="password" [(ngModel)]="editor.draft.password" autocomplete="new-password" required [minlength]="minPasswordLength" [maxlength]="maxPasswordLength"></label>
-              <label class="field">Confirm password <input type="password" name="confirmation" [(ngModel)]="editor.confirmation" autocomplete="new-password" required [maxlength]="maxPasswordLength"></label>
-            }
-            <div class="actions">
-              <button type="button" mat-button (click)="userEditor = null; error = ''">Cancel</button>
-              <button type="submit" mat-flat-button>Save user to draft</button>
-            </div>
-          </form>
-        } @else {
-          @if (draft[step.key].length) {
-            <ul class="draft-list" [attr.aria-label]="'Draft ' + step.label.toLowerCase()">
-              @for (row of draft[step.key]; track $index) {
-                <li>
-                  <div><strong>{{ rowLabel(row) }}</strong><span>{{ rowDetail(row) }}</span></div>
-                  <div class="row-actions">
-                    @if (!isReservedOperator(row)) {
-                      <button type="button" mat-button [attr.aria-label]="'Edit ' + rowLabel(row)" (click)="edit($index)">Edit</button>
-                    }
-                    <button type="button" mat-button [attr.aria-label]="'Remove ' + rowLabel(row)" (click)="remove($index)">Remove</button>
-                  </div>
-                </li>
-              }
-            </ul>
+          <p class="notice step-notice">This site already has {{ step.label.toLowerCase() }} configured. Setup will keep the existing records.</p>
+        }
+
+        @switch (step.key) {
+          @case ('machine') { <machine-grid [setupDraft]="machineDraft" /> }
+          @case ('item') { <app-item-grid [setupDraft]="itemDraft" /> }
+          @case ('operator') { <operator-grid [setupDraft]="operatorDraft" /> }
+          @case ('shift') {
+            <app-shift-settings [setupDraft]="shiftDraft" (draftEditorChanged)="editorOpen = $event" />
           }
-          <button type="button" mat-stroked-button (click)="edit()">Add {{ step.singular }}</button>
-          @if (step.key === 'user' && !canAdvance('user')) {
-            <p class="secondary">Include an active {{ options.roles[0] }} and choose a default or custom password for every account.</p>
+          @case ('user') {
+            <app-user-management [setupDraft]="userDraft" [setupRoles]="options.roles" [setupDefaultUsers]="defaultUsernames" />
           }
         }
-        @if (error) { <p class="notice" role="alert">{{ error }}</p> }
-        <div class="step-footer">
-          <button type="button" mat-stroked-button (click)="loadStepDefaults()" [disabled]="isConfigured(step.key) || editorOpen">Load defaults</button>
-          <div class="actions">
-            <button type="button" mat-button (click)="stepIndex ? goTo(stepIndex - 1) : exit()" [disabled]="editorOpen">Back</button>
-            <button type="button" mat-flat-button (click)="goTo(stepIndex + 1)" [disabled]="editorOpen || !canAdvance(step.key)">{{ step.key === 'user' ? 'Review' : 'Next' }}</button>
-          </div>
+
+        @if (step.key === 'user' && !canAdvance('user')) {
+          <p class="step-notice">Include an active {{ options.roles[0] }} and choose a default or custom password for every account.</p>
+        }
+        @if (error) { <p class="notice step-notice" role="alert">{{ error }}</p> }
+        <div class="actions step-navigation">
+          <button type="button" mat-button (click)="stepIndex ? goTo(stepIndex - 1) : exit()" [disabled]="editorOpen">Back</button>
+          <button type="button" mat-flat-button (click)="goTo(stepIndex + 1)" [disabled]="editorOpen || !canAdvance(step.key)">{{ step.key === 'user' ? 'Review' : 'Next' }}</button>
         </div>
       }
     }

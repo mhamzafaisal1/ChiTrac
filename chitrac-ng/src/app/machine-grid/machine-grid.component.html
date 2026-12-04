@@ -9,26 +9,29 @@
   [pageSizes]="pageSizes"
   [enableCsvExport]="false"
   [fillAvailableWidth]="true"
-  [emptyMessage]="!isLoading && !error ? 'No machines found.' : ''"
+  [emptyMessage]="!isLoading && !error && !setupDraft?.locked() ? 'No machines found.' : ''"
   (rowClicked)="selectedRow = $event"
 ></base-table>
 
 <mat-divider></mat-divider>
 
 <div class="cud-buttons">
-  <button mat-flat-button (click)="openDialog(null)">
+  @if (setupDraft; as draft) {
+    <button type="button" mat-flat-button (click)="loadDraftDefaults()" [disabled]="!draft.canLoadDefaults">Load Defaults</button>
+  }
+  <button mat-flat-button (click)="openDialog(null)" [disabled]="setupDraft?.locked()">
     <mat-icon>add</mat-icon>New Machine
   </button>
   <button
     mat-flat-button
-    [disabled]="!selectedRow"
+    [disabled]="!selectedRow || setupDraft?.locked()"
     (click)="selectedRow && openDialog(selectedRow)"
   >
     <mat-icon>edit</mat-icon>Edit Machine
   </button>
   <button
     mat-flat-button
-    [disabled]="!selectedRow"
+    [disabled]="!selectedRow || setupDraft?.locked()"
     (click)="selectedRow && deleteMachine(selectedRow)"
   >
     <mat-icon>delete</mat-icon>Delete Machine

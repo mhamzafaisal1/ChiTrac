@@ -1,5 +1,5 @@
 /*** Angular Imports */
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, Input, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { BaseTableColumnOptions, BaseTableComponent } from '../components/base-table/base-table.component';
 
@@ -27,6 +27,7 @@ import { OperatorDialogCuComponent } from '../operator-dialog-cu/operator-dialog
 
 /*** Service Imports */
 import { ConfigurationService } from '../configuration.service';
+import { nextDraftId, SetupDraft } from '../setup/setup-draft';
 
 
 @Component({
@@ -40,6 +41,7 @@ export class OperatorGridComponent implements OnInit, OnDestroy {
   isLoading = true;
   error: string | null = null;
   selectedRow: OperatorConfig | null = null;
+  @Input() setupDraft?: SetupDraft<OperatorConfig>;
 
   sub: Subscription;
   isDownloading: boolean = false;
@@ -101,6 +103,18 @@ export class OperatorGridComponent implements OnInit, OnDestroy {
 
   retryLoad(): void { this.refreshTable(); }
 
+  loadDraftDefaults(): void {
+    if (!this.setupDraft) return;
+    this.setupDraft.loadDefaults();
+    this.refreshDraft();
+  }
+
+  private refreshDraft(): void {
+    this.operators = this.setupDraft?.read() ?? [];
+    this.selectedRow = null;
+    this.isLoading = false;
+  }
+
   getOperatorDisplayName(operator: OperatorConfig): string {
     if (!operator.name) return '';
     if (typeof operator.name === 'string') {
@@ -112,10 +126,21 @@ export class OperatorGridComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    if (this.setupDraft) {
+      this.refreshDraft();
+      return;
+    }
     this.sub = this.getOps.subscribe(this.getOpsSubFunction);
   }
 
   openDialog(operator: OperatorConfig | null): void {
+    if (this.setupDraft) {
+      if (this.setupDraft.locked() || operator?.id === 0) return;
+      const data = structuredClone(operator ?? { ...this.emptyOperator, id: nextDraftId(this.setupDraft.read(), 100000) });
+      const dialogRef = this.dialog.open(OperatorDialogCuComponent, { data, disableClose: true });
+      this.setupDialogHandlers(dialogRef, operator);
+      return;
+    }
     if (operator) {
       // Editing existing operator
       const data = structuredClone(operator);
@@ -140,9 +165,15 @@ export class OperatorGridComponent implements OnInit, OnDestroy {
     }
   }
 
-  private setupDialogHandlers(dialogRef: any): void {
+  private setupDialogHandlers(dialogRef: any, operator: OperatorConfig | null = null): void {
     dialogRef.componentInstance.submitEvent.pipe(take(1)).subscribe((op: OperatorConfig) => {
       const payload = this.sanitize(op);
+      if (this.setupDraft) {
+        this.setupDraft.save(operator, payload);
+        this.refreshDraft();
+        dialogRef.close('saved');
+        return;
+      }
       const req$ = payload._id
         ? this.configurationService.putOperatorConfig(payload)
         : this.configurationService.postOperatorConfig(payload);
@@ -161,6 +192,11 @@ export class OperatorGridComponent implements OnInit, OnDestroy {
   }
 
   deleteOperator(operator: OperatorConfig): void {
+    if (this.setupDraft) {
+      this.setupDraft.remove(operator);
+      this.refreshDraft();
+      return;
+    }
     if (operator) {
       this.configurationService.deleteOperatorConfig(operator._id).subscribe({
         next: (res) => {
@@ -241,7 +277,7 @@ export class OperatorGridComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
-    this.sub.unsubscribe();
+    this.sub?.unsubscribe();
   }
 
 }

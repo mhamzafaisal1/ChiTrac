@@ -1,8 +1,10 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { MatDialog } from '@angular/material/dialog';
+import { provideHttpClient } from '@angular/common/http';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { provideRouter } from '@angular/router';
 import { SetupWizardComponent } from './setup-wizard.component';
 
-const template = { id: 42, name: 'Washer', active: true };
+const template = { id: 10042, name: 'Washer', active: true, lanes: [1], stations: [1] };
 
 function response(status: number, payload: object): Promise<Response> {
   return Promise.resolve({ status, ok: status < 300, json: () => Promise.resolve(payload) } as Response);
@@ -15,7 +17,7 @@ describe('SetupWizardComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [SetupWizardComponent],
-      providers: [{ provide: MatDialog, useValue: {} }],
+      providers: [provideHttpClient(), provideNoopAnimations(), provideRouter([])],
     });
     fixture = TestBed.createComponent(SetupWizardComponent);
     fetchSpy = spyOn(window, 'fetch');
@@ -29,8 +31,12 @@ describe('SetupWizardComponent', () => {
     fixture.detectChanges();
   }
 
+  function findButton(label: string): HTMLButtonElement | undefined {
+    return Array.from(root().querySelectorAll('button')).find(row => row.textContent.trim() === label);
+  }
+
   function click(label: string): void {
-    const button = Array.from(root().querySelectorAll('button')).find(row => row.textContent.trim() === label);
+    const button = findButton(label);
     expect(button?.disabled).toBeFalse();
     button?.click();
     tick();
@@ -46,7 +52,9 @@ describe('SetupWizardComponent', () => {
 
     open();
     expect(root().querySelector('h1')?.textContent).toContain('Machines');
-    click('Load defaults');
+    expect(root().querySelector('.cud-buttons button')).toBe(findButton('Load Defaults'));
+    click('Load Defaults');
+    expect(findButton('Load Defaults')?.disabled).toBeTrue();
     expect(root().textContent).toContain('Washer');
     click('Next');
     expect(root().textContent).toContain('already has items configured');
@@ -72,17 +80,19 @@ describe('SetupWizardComponent', () => {
     }));
     open();
     for (let index = 0; index < 4; index++) click('Next');
-    click('Load defaults');
+    click('Load Defaults');
+    tick(100);
+    fixture.detectChanges();
     expect(root().textContent).toContain('Uses default password');
     const edit = root().querySelector<HTMLButtonElement>('[aria-label="Edit root"]')!;
     edit.click();
     fixture.detectChanges();
     tick();
-    expect(root().querySelector('input[name="password"]')).toBeNull();
-    root().querySelector<HTMLInputElement>('input[name="usesDefaultPassword"]')!.click();
+    const dialog = document.querySelector('mat-dialog-container')!;
+    expect(dialog.querySelector('input[formcontrolname="password"]')).toBeNull();
+    dialog.querySelector<HTMLButtonElement>('mat-slide-toggle button[role="switch"]')!.click();
     fixture.detectChanges();
-    const password = root().querySelector<HTMLInputElement>('input[name="password"]')!;
-    expect(password.minLength).toBe(6);
+    const password = dialog.querySelector<HTMLInputElement>('input[formcontrolname="password"]')!;
     expect(password.maxLength).toBe(64);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     tick(20);

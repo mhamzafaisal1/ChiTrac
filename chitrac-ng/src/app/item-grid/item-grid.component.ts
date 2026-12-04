@@ -1,5 +1,5 @@
 /*** Angular Imports */
-import { Component, LOCALE_ID, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, Input, LOCALE_ID, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule, formatNumber } from '@angular/common';
 import { BaseTableColumnOptions, BaseTableComponent } from '../components/base-table/base-table.component';
 
@@ -22,6 +22,7 @@ import { ItemDialogCuComponent } from '../item-dialog-cu/item-dialog-cu.componen
 
 /*** Service Imports */
 import { ConfigurationService } from '../configuration.service';
+import { nextDraftId, SetupDraft } from '../setup/setup-draft';
 
 @Component({
   selector: 'app-item-grid',
@@ -39,6 +40,7 @@ import { ConfigurationService } from '../configuration.service';
 })
 export class ItemGridComponent implements OnInit, OnDestroy {
   selectedRow: ItemConfig | null = null;
+  @Input() setupDraft?: SetupDraft<ItemConfig>;
   readonly displayedColumns = ['Image', 'ID', 'Name', 'Pace Standard', 'Active'];
   readonly pageSizes = [5, 10, 25, 100];
   readonly columnOptions: Record<string, BaseTableColumnOptions<ItemConfig>> = {
@@ -122,6 +124,10 @@ export class ItemGridComponent implements OnInit, OnDestroy {
   );
 
   ngOnInit() {
+    if (this.setupDraft) {
+      this.refreshDraft();
+      return;
+    }
     this.sub = this.getItems.subscribe({
       next: (res: ItemConfig | ItemConfig[]) => {
         const items = Array.isArray(res) ? res : [res];
@@ -152,11 +158,30 @@ export class ItemGridComponent implements OnInit, OnDestroy {
 
   retryLoad(): void { this.refreshTable(); }
 
+  loadDraftDefaults(): void {
+    if (!this.setupDraft) return;
+    this.setupDraft.loadDefaults();
+    this.refreshDraft();
+  }
+
+  private refreshDraft(): void {
+    this.items = this.setupDraft?.read() ?? [];
+    this.selectedRow = null;
+    this.isLoading = false;
+  }
+
   ngOnDestroy() {
     if (this.sub) this.sub.unsubscribe();
   }
 
   openDialog(item: ItemConfig | null): void {
+    if (this.setupDraft) {
+      if (this.setupDraft.locked()) return;
+      const data = { ...structuredClone(item ?? { ...this.emptyItem, id: nextDraftId(this.setupDraft.read(), 1) }), draftMode: true };
+      const dialogRef = this.dialog.open(ItemDialogCuComponent, { data, disableClose: true });
+      this.setupDialogHandlers(dialogRef, item);
+      return;
+    }
     if (item) {
       // Editing existing item
       const data = structuredClone(item);
@@ -181,7 +206,7 @@ export class ItemGridComponent implements OnInit, OnDestroy {
     }
   }
 
-  private setupDialogHandlers(dialogRef: any): void {
+  private setupDialogHandlers(dialogRef: any, item: ItemConfig | null = null): void {
     dialogRef.afterClosed().subscribe((dialogItem: any) => {
       if (!this.isItemPayload(dialogItem)) {
         console.log('Cancelled');
@@ -190,6 +215,12 @@ export class ItemGridComponent implements OnInit, OnDestroy {
 
       const applyAfterMachinesOffline = !!dialogItem.applyAfterMachinesOffline;
       const payload = this.sanitize(dialogItem);
+      if (this.setupDraft) {
+        const { photoFile, ...draftItem } = payload;
+        this.setupDraft.save(item, new ItemConfig().deserialize(draftItem));
+        this.refreshDraft();
+        return;
+      }
       const action$ = payload._id
         ? this.configurationService.putItemConfig(payload, applyAfterMachinesOffline)
         : this.configurationService.postItemConfig(payload, applyAfterMachinesOffline);
@@ -226,6 +257,11 @@ export class ItemGridComponent implements OnInit, OnDestroy {
   }
 
   deleteItem(item: ItemConfig): void {
+    if (this.setupDraft) {
+      this.setupDraft.remove(item);
+      this.refreshDraft();
+      return;
+    }
     if (item) {
       this.configurationService.deleteItemConfig(item._id).subscribe({
         next: (res) => {

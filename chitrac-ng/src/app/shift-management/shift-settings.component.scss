@@ -64,10 +64,20 @@
   min-height: 200px;
 }
 
+.shifts-layout.shifts-layout-draft { grid-template-columns: minmax(0, 1fr); }
+
 .shift-actions {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+.shift-actions.draft-actions {
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-block-start: .75rem;
 }
 
 .shift-table-region {

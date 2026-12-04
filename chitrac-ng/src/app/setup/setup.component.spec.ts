@@ -62,9 +62,10 @@ describe('SetupComponent', () => {
     fixture.detectChanges();
     expect(reload).not.toHaveBeenCalled();
     expect(text()).toContain('needs to be initialized');
-    const button = (fixture.nativeElement as HTMLElement).querySelector('button') as HTMLButtonElement;
-    expect(button.textContent).toContain('Load defaults');
-    expect(button.disabled).toBeFalse();
+    const tiles = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.home-tile'));
+    expect(tiles.map(tile => tile.querySelector('.tile-label')?.textContent)).toEqual(['Configure Manually', 'Load Defaults']);
+    expect(tiles.every(tile => !tile.disabled)).toBeTrue();
+    expect(text()).not.toContain('Login');
 
     tick(RETRY_MS * 5);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
@@ -84,7 +85,7 @@ describe('SetupComponent', () => {
     respondInOrder(() => reply(202, { state: 'restarting' }), offline, normal);
     const { fixture, reload, text } = create('setup');
 
-    ((fixture.nativeElement as HTMLElement).querySelector('button') as HTMLButtonElement).click();
+    (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.home-tile')[1].click();
     tick();
     fixture.detectChanges();
     expect(text()).toContain('Waiting for ChiTrac to restart');
@@ -116,7 +117,7 @@ describe('SetupComponent', () => {
     respondInOrder(normal);
     const { fixture, reload } = create('unavailable');
 
-    ((fixture.nativeElement as HTMLElement).querySelector('button') as HTMLButtonElement).click();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.setup-status button')!.click();
     tick();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -128,7 +129,7 @@ describe('SetupComponent', () => {
     respondInOrder(offline);
     const { fixture, reload, text } = create('unavailable');
 
-    ((fixture.nativeElement as HTMLElement).querySelector('button') as HTMLButtonElement).click();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.setup-status button')!.click();
     tick();
     fixture.detectChanges();
     expect(reload).not.toHaveBeenCalled();

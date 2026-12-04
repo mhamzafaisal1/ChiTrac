@@ -20,7 +20,6 @@ const schema = {
     'ipAddress',
     'lanes',
     'stations',
-    'type',
     'polled'
   ],
   properties: {
@@ -114,7 +113,7 @@ const utils = {
    * @param {string} name - Required string of the human readable name for the machine
    * @param {object} ipAddress - Required IP Address schema validated object for this machine's ipAddress
    * @param {number[]} lanes - Required lane addresses on machine
-   * @param {string} type - Required string representing the type of machine
+   * @param {string} type - Optional machine type
    * @param {boolean} polled - Required boolean for whether a machine is polled by the DataFeed
    * @param {boolean} [simulated] - Optional boolean for whether a machine should be simulated
    * @param {string} [location] - Optional string location of machine in laundry
@@ -135,7 +134,7 @@ const utils = {
       timestamps,
       ipAddress,
       lanes,
-      type,
+      ...(type ? { type } : {}),
       polled
     };
 
@@ -281,6 +280,7 @@ const utils = {
 };
 
 module.exports = {
+  MIN_MACHINE_SERIAL: 10000,
   schema,
   utils
 };

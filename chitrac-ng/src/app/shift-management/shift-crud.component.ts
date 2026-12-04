@@ -36,7 +36,7 @@ import {
   ShiftBreakDialogResult,
 } from './shift-break-dialog.component';
 
-type ShiftEditorInput = Omit<ShiftDocument, 'breaks'> & {
+export type ShiftEditorInput = Omit<ShiftDocument, 'breaks'> & {
   breaks?: Pick<ShiftBreakPayload, 'startTime' | 'endTime'>[];
 };
 

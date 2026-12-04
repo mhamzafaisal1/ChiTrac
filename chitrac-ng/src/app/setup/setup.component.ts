@@ -1,4 +1,8 @@
 import { Component, InjectionToken, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { loadDefaultConfiguration, readStartupMode, type StartupMode } from './setup-api';
 import { SetupWizardComponent } from './setup-wizard.component';
 
@@ -12,11 +16,13 @@ export const SETUP_RETRY_INTERVAL_MS = new InjectionToken<number>('ChiTrac setup
 
 @Component({
   selector: 'ct-root',
-  imports: [SetupWizardComponent],
+  imports: [SetupWizardComponent, MatButtonModule, MatIconModule, MatSlideToggleModule],
   templateUrl: './setup.component.html',
   styleUrl: './setup.component.scss'
 })
 export class SetupComponent implements OnInit, OnDestroy {
+  private readonly document = inject(DOCUMENT);
+  protected readonly darkMode = signal(this.document.documentElement.dataset['theme'] === 'dark');
   protected readonly mode = signal(inject(INITIAL_SETUP_MODE));
   protected readonly feedback = signal('');
   protected readonly checking = signal(false);
@@ -72,6 +78,16 @@ export class SetupComponent implements OnInit, OnDestroy {
   protected customSetupAccepted(mode: 'seeding' | 'restarting' | 'normal'): void {
     this.wizardOpen = false;
     this.continueWith(mode);
+  }
+
+  protected setTheme(dark: boolean): void {
+    const theme = dark ? 'dark' : 'light';
+    this.darkMode.set(dark);
+    this.document.documentElement.dataset['theme'] = theme;
+    this.document.documentElement.style.colorScheme = theme;
+    this.document.body.classList.toggle('dark-theme', dark);
+    this.document.body.classList.toggle('light-theme', !dark);
+    try { localStorage.setItem('chitrac-theme', theme); } catch { /* The current theme still applies. */ }
   }
 
   protected reload(): void {
