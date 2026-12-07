@@ -201,12 +201,42 @@
       </mat-card-content>
 
       <mat-card-actions>
-        <button mat-raised-button color="warn" (click)="isRebootScheduled ? cancelReboot() : scheduleReboot()" [disabled]="isRebootLoading || isBackupLoading || isDeleteNodeLogsLoading || isConfigExportLoading">
+        <button mat-raised-button color="warn" (click)="isRebootScheduled ? cancelReboot() : scheduleReboot()" [disabled]="isRebootLoading || isDatafeedRestartLoading || isBackupLoading || isDeleteNodeLogsLoading || isConfigExportLoading">
           <mat-spinner *ngIf="isRebootLoading" diameter="20"></mat-spinner>
           <mat-icon *ngIf="!isRebootLoading">{{ isRebootScheduled ? 'cancel' : 'power_settings_new' }}</mat-icon>
           {{ isRebootLoading ? (isRebootScheduled ? 'Cancelling...' : 'Scheduling...') : isRebootScheduled ? 'Cancel Reboot' : 'Reboot Server' }}
         </button>
         <span class="reboot-countdown" *ngIf="isRebootScheduled">Reboot in {{ rebootRemainingSeconds }}s</span>
+      </mat-card-actions>
+    </mat-card>
+
+    <mat-card class="utility-card">
+      <mat-card-header>
+        <mat-icon mat-card-avatar>sync</mat-icon>
+        <mat-card-title>Datafeed API Restart</mat-card-title>
+      </mat-card-header>
+
+      <mat-card-content>
+        <p *ngIf="isDatafeedRestartAvailable; else datafeedRestartUnavailable">
+          Incoming machine data may be interrupted briefly while the service restarts.
+        </p>
+        <ng-template #datafeedRestartUnavailable>
+          <p>Datafeed API restart is available only on Linux.</p>
+        </ng-template>
+        <div role="status">
+          <div class="result-message" *ngIf="lastDatafeedRestartResponse" [class.unavailable]="!lastDatafeedRestartResponse.success">
+            <mat-icon aria-hidden="true">{{ lastDatafeedRestartResponse.success ? 'check_circle' : 'info' }}</mat-icon>
+            <span>{{ lastDatafeedRestartResponse.message || lastDatafeedRestartResponse.error }}</span>
+          </div>
+        </div>
+      </mat-card-content>
+
+      <mat-card-actions>
+        <button mat-raised-button color="warn" (click)="restartDatafeed()"
+          [disabled]="!isDatafeedRestartAvailable || isDatafeedRestartLoading || isRebootLoading || isRebootScheduled">
+          <mat-spinner *ngIf="isDatafeedRestartLoading" diameter="20"></mat-spinner>
+          {{ isDatafeedRestartLoading ? 'Restarting…' : 'Restart Datafeed API' }}
+        </button>
       </mat-card-actions>
     </mat-card>
 
@@ -259,8 +289,19 @@
 
       <mat-card-content>
         <p>
-          Deletes log files in /srv/chitrac-server/chitrac-api/logs whose filenames are dated on or before the selected day.
+          Deletes log files in {{ nodeLogStorage?.logPath || 'the ChiTrac API logs folder' }} whose filenames are dated on or before the selected day.
         </p>
+
+        <div class="log-storage-details" role="status">
+          <div>
+            <strong>Log file size</strong>
+            <span>{{ isNodeLogStorageLoading ? 'Loading…' : nodeLogStorage ? formatStorageBytes(nodeLogStorage.logSizeBytes) : 'Unavailable' }}</span>
+          </div>
+          <div>
+            <strong>Disk space available</strong>
+            <span>{{ isNodeLogStorageLoading ? 'Loading…' : nodeLogStorage ? formatStorageBytes(nodeLogStorage.diskAvailableBytes) : 'Unavailable' }}</span>
+          </div>
+        </div>
 
         <mat-form-field class="log-cleanup-date-field">
           <mat-label>Delete logs dated on or before</mat-label>

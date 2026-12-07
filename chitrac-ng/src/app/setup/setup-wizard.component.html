@@ -1,0 +1,74 @@
+<main class="wizard" aria-labelledby="wizard-title">
+  <section class="wizard-panel" [class.wizard-settings]="options && !isReview" [attr.aria-busy]="busy">
+    @if (!options) {
+      <h1 id="wizard-title" tabindex="-1">Configure ChiTrac</h1>
+      @if (busy) { <p role="status">Loading setup options…</p> }
+      @if (error) { <p class="notice" role="alert">{{ error }}</p> }
+      <div class="actions">
+        <button type="button" mat-button (click)="exit()" [disabled]="busy">Back</button>
+        @if (!busy) { <button type="button" mat-flat-button (click)="loadOptions()">Try again</button> }
+      </div>
+    } @else {
+      <nav class="wizard-toolbar" aria-label="Setup wizard navigation">
+        <ol class="wizard-progress" aria-label="Setup progress">
+          @for (section of steps; track section.key; let index = $index) {
+            <li [attr.aria-current]="stepIndex === index ? 'step' : null" [class.completed]="stepIndex > index">{{ section.label }}</li>
+          }
+          <li [attr.aria-current]="isReview ? 'step' : null">Review</li>
+        </ol>
+        <div class="actions step-navigation">
+          <button type="button" mat-button (click)="options.pending || !stepIndex ? exit() : goTo(stepIndex - 1)" [disabled]="busy || editorOpen">Back</button>
+          @if (!isReview) {
+            <button type="button" mat-flat-button (click)="goTo(stepIndex + 1)" [disabled]="busy || editorOpen || !canAdvance(step.key)">{{ step.key === 'user' ? 'Review' : 'Next' }}</button>
+          }
+        </div>
+      </nav>
+
+      @if (isReview) {
+        <h1 id="wizard-title" tabindex="-1">Review configuration</h1>
+        @if (options.pending) {
+          <p>The previous save stopped. Retry to finish applying the confirmed configuration and restart ChiTrac.</p>
+        } @else {
+          <p>Confirm to save this draft and restart ChiTrac. Existing configuration will be kept.</p>
+        }
+        <ul class="review-list">
+          @for (section of steps; track section.key; let index = $index) {
+            <li>
+              <div><strong>{{ section.label }}</strong><span>{{ reviewDetail(section.key) }}</span></div>
+              @if (!options.pending && !isConfigured(section.key)) {
+                <button type="button" mat-button [attr.aria-label]="'Edit ' + section.label.toLowerCase()" (click)="goTo(index)" [disabled]="busy">Edit</button>
+              }
+            </li>
+          }
+        </ul>
+        <p>ChiTrac fills empty status and alarm collections during setup.</p>
+        @if (error) { <p class="notice" role="alert">{{ error }}</p> }
+        <div class="actions">
+          <button type="button" mat-flat-button (click)="submit()" [disabled]="busy">{{ busy ? 'Saving configuration…' : options.pending ? 'Retry save and restart' : 'Save and restart' }}</button>
+        </div>
+      } @else {
+        <h1 id="wizard-title" tabindex="-1" class="visually-hidden">{{ step.label }}</h1>
+        @if (isConfigured(step.key)) {
+          <p class="notice step-notice">This site already has {{ step.label.toLowerCase() }} configured. Setup will keep the existing records.</p>
+        }
+
+        @switch (step.key) {
+          @case ('machine') { <machine-grid [setupDraft]="machineDraft" /> }
+          @case ('item') { <app-item-grid [setupDraft]="itemDraft" /> }
+          @case ('operator') { <operator-grid [setupDraft]="operatorDraft" /> }
+          @case ('shift') {
+            <app-shift-settings [setupDraft]="shiftDraft" (draftEditorChanged)="editorOpen = $event" />
+          }
+          @case ('user') {
+            <app-user-management [setupDraft]="userDraft" [setupRoles]="options.roles" [setupDefaultUsers]="defaultUsernames" />
+          }
+        }
+
+        @if (step.key === 'user' && !canAdvance('user')) {
+          <p class="step-notice">Include an active {{ options.roles[0] }} and choose a default or custom password for every account.</p>
+        }
+        @if (error) { <p class="notice step-notice" role="alert">{{ error }}</p> }
+      }
+    }
+  </section>
+</main>

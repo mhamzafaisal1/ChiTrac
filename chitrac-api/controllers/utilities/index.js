@@ -22,6 +22,7 @@ const {
   exportConfigCollections,
 } = require("../../utils/configExport");
 const { REBOOT_DELAY_SECONDS, createLinuxRebootScheduler } = require("../../utils/rebootScheduler");
+const { readNodeLogStorage } = require("../../utils/nodeLogStorage");
 
 const { recordTimestamp, overlap } = require("../../utils/records");
 
@@ -34,7 +35,32 @@ try {
 }
 
 const USB_MOUNT_PATH = "/media/usb";
-const CHITRAC_LOGS_PATH = "/srv/chitrac-server/chitrac-api/logs";
+const CHITRAC_LOGS_PATH = config.logsDir;
+const DATAFEED_UNIT = config.datafeedServiceName;
+const SYSTEMCTL_UNIT_NOT_FOUND_EXIT_CODE = 5;
+
+// Turns a failed `sudo -n systemctl restart` into a message an on-site user can act on.
+// Exit codes are checked before output text because they do not depend on the system language.
+function describeDatafeedRestartError(error) {
+  const output = `${error?.stderr || ""} ${error?.message || ""}`;
+
+  if (error?.code === "ENOENT") {
+    return "sudo is not available on this server.";
+  }
+  if (error?.killed) {
+    return "The restart timed out. The Datafeed API may still be restarting; check again shortly.";
+  }
+  if (/password is required|not allowed to execute|is not in the sudoers/i.test(output)) {
+    return "This server is not permitted to restart the Datafeed API (sudoers rule missing).";
+  }
+  if (error?.code === SYSTEMCTL_UNIT_NOT_FOUND_EXIT_CODE || /unit \S+ not found|could not be found/i.test(output)) {
+    return `Datafeed service ${DATAFEED_UNIT} was not found on this server.`;
+  }
+  if (/job for \S+ failed/i.test(output)) {
+    return "The Datafeed API failed to start. Check its service logs.";
+  }
+  return "Could not confirm that the Datafeed API restarted. Check the service status.";
+}
 const DEFAULT_CHITRAC_DATABASE_NAME = "chitrac";
 const USB_MOUNT_RETRY_COUNT = 5;
 const USB_MOUNT_RETRY_DELAY_MS = 1500;
@@ -50,6 +76,7 @@ function constructor(server) {
   const passport = server.passport;
   let mountInProgress = null;
   let backupInProgress = null;
+  let datafeedRestartInProgress = false;
   const rebootScheduler = createLinuxRebootScheduler({ spawn, execFile });
 
   function getBearerToken(req) {
@@ -61,6 +88,10 @@ function constructor(server) {
   }
 
   function hasUtilitiesAccess(req) {
+    if (req.authUser) {
+      return req.authUser.local?.username === "root" || hasPermissionLevel(req.authUser, 0);
+    }
+
     if (
       req.isAuthenticated?.() &&
       (req.user?.local?.username === "root" || hasPermissionLevel(req.user, 0))
@@ -2482,6 +2513,10 @@ function constructor(server) {
       });
     }
 
+    if (datafeedRestartInProgress) {
+      return res.status(409).json({ success: false, error: "A Datafeed API restart is already in progress." });
+    }
+
     try {
       const status = await rebootScheduler.schedule();
       logger.warn(`Level 0 user scheduled server reboot in ${REBOOT_DELAY_SECONDS} seconds from web utilities route.`);
@@ -2514,6 +2549,39 @@ function constructor(server) {
         error: "Failed to schedule server reboot",
         details: error.message
       });
+    }
+  });
+
+  router.post("/datafeed/restart", requireRoot, async (req, res) => {
+    if (os.platform() !== "linux") {
+      return res.status(501).json({ success: false, error: "Datafeed API restart is available only on Linux." });
+    }
+
+    if (datafeedRestartInProgress || rebootScheduler.getStatus().scheduled) {
+      return res.status(409).json({ success: false, error: "A Datafeed API restart or server reboot is already in progress." });
+    }
+
+    datafeedRestartInProgress = true;
+    try {
+      await runCommand("sudo", ["-n", "/usr/bin/systemctl", "restart", DATAFEED_UNIT]);
+      logger.warn("Level 0 user restarted the Datafeed API from web utilities.");
+      return res.json({ success: true, message: "Datafeed API restarted." });
+    } catch (error) {
+      const stderr = String(error.stderr || "").trim();
+      logger.error(`Could not confirm Datafeed API restart (exit ${error.code ?? "unknown"}): ${stderr || error.message}`);
+      return res.status(500).json({ success: false, error: describeDatafeedRestartError(error) });
+    } finally {
+      datafeedRestartInProgress = false;
+    }
+  });
+
+  router.get("/logs/nodejs/storage", requireRoot, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      return res.json(await readNodeLogStorage(CHITRAC_LOGS_PATH));
+    } catch (error) {
+      logger.error("Failed to read Node.js log storage:", error);
+      return res.status(500).json({ error: "Log storage information is unavailable." });
     }
   });
 
@@ -2700,6 +2768,10 @@ function constructor(server) {
       const start = req.query.start ? new Date(req.query.start) : null;
       const end = req.query.end ? new Date(req.query.end) : null;
       const level = req.query.level || null;
+      const { service } = req.query;
+      if (service !== undefined && (typeof service !== 'string' || !/^[a-z0-9-]{1,64}$/.test(service))) {
+        return res.status(400).json({ error: 'Invalid log service filter' });
+      }
       const limit = parseInt(req.query.limit) || 100;
       const skip = parseInt(req.query.skip) || 0;
 
@@ -2713,13 +2785,15 @@ function constructor(server) {
           start,
           end,
           level,
+          service,
           limit: safeLimit,
           skip: safeSkip
         }),
         getServerLogsCount(logDb, {
           start,
           end,
-          level
+          level,
+          service
         })
       ]);
 

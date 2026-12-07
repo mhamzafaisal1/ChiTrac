@@ -9,9 +9,8 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { BaseTableComponent } from '../components/base-table/base-table.component';
 import { ServerLogsService, ServerLog } from '../services/server-logs.service';
 import { LogDetailModalComponent } from '../components/log-detail-modal/log-detail-modal.component';
-import { DateTimePickerComponent } from '../../../arch/date-time-picker/date-time-picker.component';
+import { TimeframePickerComponent, TimeframePickerMode, TimeframeSelection } from '../components/timeframe-picker/timeframe-picker.component';
 
-import { toDateTimeLocalInput } from '../shared/utils/date-input';
 @Component({
   selector: 'app-server-logs-interface',
   standalone: true,
@@ -24,7 +23,7 @@ import { toDateTimeLocalInput } from '../shared/utils/date-input';
     MatFormFieldModule,
     MatDialogModule,
     BaseTableComponent,
-    DateTimePickerComponent
+    TimeframePickerComponent
   ],
   templateUrl: './server-logs-interface.html',
   styleUrls: ['./server-logs-interface.scss']
@@ -33,8 +32,10 @@ import { toDateTimeLocalInput } from '../shared/utils/date-input';
 export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
   startTime: string = '';
   endTime: string = '';
+  timeframeMode: TimeframePickerMode = 'custom';
   selectedLevel: string = '';
-  columns: string[] = ['Timestamp', 'Level', 'Message', 'Hostname'];
+  selectedService = '';
+  columns: string[] = ['Timestamp', 'Level', 'Service', 'Message', 'Hostname'];
   rows: any[] = [];
   isDarkTheme: boolean = false;
   isLoading: boolean = false;
@@ -55,12 +56,9 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     // Set default date range (last 24 hours)
-    const end = new Date();
-    const start = new Date();
-    start.setHours(start.getHours() - 24);
-    
-    this.startTime = toDateTimeLocalInput(start);
-    this.endTime = toDateTimeLocalInput(end);
+    const end = Date.now();
+    this.startTime = new Date(end - 24 * 60 * 60 * 1000).toISOString();
+    this.endTime = new Date(end).toISOString();
 
     // Detect dark theme
     this.detectDarkTheme();
@@ -80,8 +78,16 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
   }
 
 
+  applyTimeframe(selection: TimeframeSelection): void {
+    if (this.isLoading) return;
+    this.startTime = selection.start.toISOString();
+    this.endTime = selection.end.toISOString();
+    this.timeframeMode = selection.mode ?? 'custom';
+    this.fetchLogs();
+  }
+
   fetchLogs(): void {
-    if (!this.startTime || !this.endTime) {
+    if (this.isLoading || !this.startTime || !this.endTime) {
       return;
     }
 
@@ -89,9 +95,10 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
     this.currentPage = 0;
 
     const options = {
-      start: new Date(this.startTime).toISOString(),
-      end: new Date(this.endTime).toISOString(),
+      start: this.startTime,
+      end: this.endTime,
       level: this.selectedLevel || undefined,
+      service: this.selectedService || undefined,
       limit: this.pageSize,
       skip: 0
     };
@@ -116,19 +123,22 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
     }
 
     this.isLoading = true;
-    this.currentPage++;
+    const nextPage = this.currentPage + 1;
 
     const options = {
-      start: new Date(this.startTime).toISOString(),
-      end: new Date(this.endTime).toISOString(),
+      start: this.startTime,
+      end: this.endTime,
       level: this.selectedLevel || undefined,
+      service: this.selectedService || undefined,
       limit: this.pageSize,
-      skip: this.currentPage * this.pageSize
+      skip: nextPage * this.pageSize
     };
 
     this.serverLogsService.getServerLogs(options).subscribe({
       next: (response) => {
-        this.processLogs([...this.rows, ...response.logs]);
+        this.processLogs(response.logs, true);
+        this.currentPage = nextPage;
+        this.totalCount = response.pagination.total;
         this.hasMore = response.pagination.hasMore;
         this.isLoading = false;
       },
@@ -139,15 +149,17 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
     });
   }
 
-  private processLogs(logs: ServerLog[]): void {
-    this.rows = logs.map(log => ({
+  private processLogs(logs: ServerLog[], append = false): void {
+    const rows = logs.map(log => ({
       _id: log._id,
       'Timestamp': new Date(log.timestamp).toLocaleString(),
       'Level': log.level.toUpperCase(),
       'Message': this.truncateMessage(log.message, 100),
       'Hostname': log.hostname,
+      'Service': log.service ?? 'Unknown',
       _fullLog: log // Store full log for modal
     }));
+    this.rows = append ? [...this.rows, ...rows] : rows;
   }
 
   private truncateMessage(message: string, maxLength: number): string {

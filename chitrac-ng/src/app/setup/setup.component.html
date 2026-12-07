@@ -1,0 +1,41 @@
+<header class="setup-header">
+  <strong class="setup-brand">ChiTrac</strong>
+  <span class="setup-mode" role="status">{{ mode() === 'unavailable' ? 'Server unavailable' : 'Setup mode' }}</span>
+  <div class="setup-theme">
+    <mat-icon aria-hidden="true">light_mode</mat-icon>
+    <mat-slide-toggle [checked]="darkMode()" (change)="setTheme($event.checked)" aria-label="Dark theme" />
+    <mat-icon aria-hidden="true">dark_mode</mat-icon>
+  </div>
+</header>
+
+@if (wizardOpen) {
+  <app-setup-wizard (canceled)="wizardOpen = false" (accepted)="customSetupAccepted($event)" />
+} @else {
+  <main class="home" aria-labelledby="setup-title">
+    <h1 id="setup-title" class="visually-hidden">ChiTrac setup</h1>
+    @if (mode() === 'setup') {
+      <nav class="home-grid" aria-label="Setup choices">
+        <button type="button" class="home-tile" (click)="wizardOpen = true">
+          <span class="tile-label">Configure Manually</span>
+          <mat-icon aria-hidden="true">settings</mat-icon>
+        </button>
+        <button type="button" class="home-tile" (click)="loadDefaults()">
+          <span class="tile-label">Load Defaults</span>
+          <mat-icon aria-hidden="true">download</mat-icon>
+        </button>
+      </nav>
+      <p class="setup-note">ChiTrac’s configuration needs to be initialized. Loading defaults fills empty collections and keeps existing data.</p>
+      @if (feedback()) { <p class="setup-note" role="alert">{{ feedback() }}</p> }
+    } @else {
+      <section class="setup-status">
+        @if (mode() === 'unavailable') {
+          <p role="alert">{{ feedback() || 'Could not check ChiTrac’s configuration. Check the connection.' }}</p>
+          <p role="status">Checking again automatically…</p>
+          <button type="button" mat-flat-button [disabled]="checking()" (click)="checkNow()">{{ checking() ? 'Checking…' : 'Check now' }}</button>
+        } @else {
+          <p role="status">{{ mode() === 'seeding' ? 'Loading the default configuration…' : 'Defaults are loaded. Waiting for ChiTrac to restart…' }}</p>
+        }
+      </section>
+    }
+  </main>
+}

@@ -7,22 +7,33 @@
   </div>
 
   <div class="controls">
-    <app-date-time-picker
-      label="Start Time"
-      [(value)]="startTime"
-    ></app-date-time-picker>
-    <app-date-time-picker
-      label="End Time"
-      [(value)]="endTime"
-    ></app-date-time-picker>
+    <app-timeframe-picker
+      confirmLabel="Apply Timeframe"
+      [start]="startTime"
+      [end]="endTime"
+      [mode]="timeframeMode"
+      [showShiftFilter]="false"
+      [disabled]="isLoading"
+      (confirmed)="applyTimeframe($event)"
+    ></app-timeframe-picker>
 
     <mat-form-field appearance="outline" class="level-filter">
       <mat-label>Log Level</mat-label>
-      <mat-select [(ngModel)]="selectedLevel" (selectionChange)="onLevelChange()">
+      <mat-select [(ngModel)]="selectedLevel" [disabled]="isLoading" (selectionChange)="onLevelChange()">
         <mat-option value="">All Levels</mat-option>
         <mat-option *ngFor="let level of logLevels.slice(1)" [value]="level">
           {{ level.toUpperCase() }}
         </mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="service-filter">
+      <mat-label>Service</mat-label>
+      <mat-select [(ngModel)]="selectedService" [disabled]="isLoading" (selectionChange)="fetchLogs()">
+        <mat-option value="">All services</mat-option>
+        <mat-option value="server-api">Server API</mat-option>
+        <mat-option value="datafeed-api">Datafeed API</mat-option>
+        <mat-option value="unknown">Unknown</mat-option>
       </mat-select>
     </mat-form-field>
 

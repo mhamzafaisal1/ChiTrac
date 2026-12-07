@@ -10,6 +10,19 @@ const defaultTheme = ['light', 'dark'].includes(process.env.DEFAULT_THEME) ? pro
 const systemName = process.env.SYSTEM_NAME || 'ChiTrac';
 const logLevel = process.env.LOG_LEVEL || 'info';
 const httpsEnabled = process.env.HTTPS_ENABLED === 'true';
+const defaultDatafeedServiceName = 'chitrac-datafeed-api.service';
+// systemd unit restarted from Settings > Utilities. Only a plain unit name is accepted
+// (no leading "-", spaces or paths), so the value can never act as a systemctl option.
+function parseDatafeedServiceName(value) {
+  const name = String(value || '').trim();
+  if (!name) return defaultDatafeedServiceName;
+  if (!/^[A-Za-z0-9_][A-Za-z0-9:_.@-]*$/.test(name)) {
+    console.warn(`Ignoring invalid DATAFEED_SERVICE_NAME "${name}"; using ${defaultDatafeedServiceName}.`);
+    return defaultDatafeedServiceName;
+  }
+  return name.endsWith('.service') ? name : `${name}.service`;
+}
+const datafeedServiceName = parseDatafeedServiceName(process.env.DATAFEED_SERVICE_NAME);
 const defaultUserSessionExpirationHours = 48;
 function parsePositiveNumber(value, fallback) {
   const parsed = Number(value);
@@ -94,6 +107,9 @@ module.exports = {
   passwordResetExpirationMs: passwordResetExpirationMinutes * 60 * 1000,
   httpsPort: parseInt(process.env.HTTPS_PORT, 10) || 50443,
   certificatesDir: path.join(__dirname, '..', 'certificates'),
+  // Folder the API writes its rotated Node.js log files to (chitrac-api/logs, wherever it is installed).
+  logsDir: path.join(__dirname, '..', 'logs'),
+  datafeedServiceName,
   httpsKeyFile: 'chitrac.key',
   httpsCertFile: 'chitrac.crt',
   

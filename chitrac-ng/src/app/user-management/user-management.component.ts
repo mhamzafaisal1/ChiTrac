@@ -1,4 +1,5 @@
-import { AfterViewInit, Component, OnInit, TemplateRef, ViewChild, inject } from '@angular/core';
+import { Component, Input, OnInit, TemplateRef, ViewChild, inject } from '@angular/core';
+import { DraftUser, SetupDraft } from '../setup/setup-draft';
 import { SettingsService } from '../services/settings.service';
 import { CommonModule } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -10,12 +11,9 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { MatSort, MatSortModule } from '@angular/material/sort';
-import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
 import {
@@ -25,6 +23,7 @@ import {
   UserSaveRequest
 } from '../services/user-management.service';
 import { UserService } from '../user.service';
+import { BaseTableColumnOptions, BaseTableComponent } from '../components/base-table/base-table.component';
 import { PageLoadStateComponent } from '../components/page-load-state/page-load-state.component';
 
 const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
@@ -33,6 +32,7 @@ const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-
   selector: 'app-user-management',
   imports: [
     PageLoadStateComponent,
+    BaseTableComponent,
     CommonModule,
     ReactiveFormsModule,
     MatButtonModule,
@@ -42,22 +42,37 @@ const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-
     MatIconModule,
     MatInputModule,
     MatDialogModule,
-    MatPaginatorModule,
     MatSelectModule,
     MatSlideToggleModule,
     MatSnackBarModule,
-    MatSortModule,
-    MatTableModule,
     MatTooltipModule
   ],
   templateUrl: './user-management.component.html',
   styleUrl: './user-management.component.scss'
 })
-export class UserManagementComponent implements OnInit, AfterViewInit {
+export class UserManagementComponent implements OnInit {
+  @Input() setupDraft?: SetupDraft<DraftUser>;
+  @Input() setupRoles: string[] = [];
+  @Input() setupDefaultUsers: string[] = [];
+  protected draftDefaultPassword = false;
   private readonly settings = inject(SettingsService);
   users: ManagedUser[] = [];
-  dataSource = new MatTableDataSource<ManagedUser>([]);
-  displayedColumns: string[] = ['username', 'email', 'permissionLevel', 'active', 'updatedAt', 'actions'];
+  readonly displayedColumns = ['Username', 'Email', 'Level', 'Status', 'Updated', 'Actions'];
+  readonly pageSizes = [10, 25, 50];
+  readonly rowIdentity = (user: ManagedUser) => user._id;
+  readonly columnOptions: Record<string, BaseTableColumnOptions<ManagedUser>> = {
+    Username: { field: 'username' },
+    Email: { valueGetter: ({ data }) => data?.email || '-', minWidth: 180 },
+    Level: { valueGetter: ({ data }) => data?.permissions?.level ?? '-' },
+    Status: { valueGetter: ({ data }) => data?.active === false ? 'Inactive' : 'Active', minWidth: 116 },
+    Updated: {
+      valueGetter: ({ data }) => data?.updatedAt ? new Date(data.updatedAt).getTime() : null,
+      valueFormatter: ({ value }) => this.formatDate(value == null ? null : new Date(value)),
+      getQuickFilterText: ({ value }) => this.formatDate(value == null ? null : new Date(value)),
+      minWidth: 200,
+    },
+    Actions: { sortable: false, minWidth: 136 },
+  };
   selectedUser: ManagedUser | null = null;
   isSaving = false;
   isSendingReset = false;
@@ -75,8 +90,6 @@ export class UserManagementComponent implements OnInit, AfterViewInit {
     confirmPassword: new FormControl('')
   });
 
-  @ViewChild(MatPaginator) paginator!: MatPaginator;
-  @ViewChild(MatSort) sort!: MatSort;
   @ViewChild('userDialog') userDialog!: TemplateRef<unknown>;
 
   constructor(
@@ -87,16 +100,57 @@ export class UserManagementComponent implements OnInit, AfterViewInit {
   ) {}
 
   ngOnInit(): void {
+    this.userFormGroup.valueChanges.subscribe(() => {
+      if (this.draftDefaultPassword && !this.canUseDefaultPassword) this.setDefaultPassword(false);
+      this.validatePasswordConfirmation();
+    });
+    if (this.setupDraft) {
+      this.currentPermissionLevel = 0;
+      this.roleOptions = this.setupRoles.map((name, level) => ({ name, level }));
+      this.refreshDraft();
+      return;
+    }
     this.userService.user.subscribe(user => {
       this.currentPermissionLevel = this.userService.getPermissionLevel(user);
     });
-    this.userFormGroup.valueChanges.subscribe(() => this.validatePasswordConfirmation());
     this.loadUsers();
   }
 
-  ngAfterViewInit(): void {
-    this.dataSource.paginator = this.paginator;
-    this.dataSource.sort = this.sort;
+  private refreshDraft(): void {
+    this.users = (this.setupDraft?.read() ?? []).map<ManagedUser>(row => ({
+      _id: row.username, username: row.username, email: row.email ?? '', role: row.role, active: row.active,
+      permissions: { level: this.setupRoles.indexOf(row.role) }, groups: [], restrictions: [],
+      createdAt: null, updatedAt: null,
+    }));
+    this.selectedUser = null;
+  }
+
+  loadDraftDefaults(): void {
+    this.setupDraft?.loadDefaults();
+    this.refreshDraft();
+  }
+
+  protected selectUser(user: ManagedUser): void {
+    if (this.setupDraft) this.selectedUser = user;
+    else this.editUser(user);
+  }
+
+  private selectedDraftUser(): DraftUser | undefined {
+    return this.setupDraft?.read().find(user => user.username === this.selectedUser?._id);
+  }
+
+  protected hasDefaultPassword(user: ManagedUser): boolean {
+    return this.setupDraft?.read().some(row => row.username === user._id && row.usesDefaultPassword) ?? false;
+  }
+
+  protected get canUseDefaultPassword(): boolean {
+    return Boolean(this.setupDraft && this.setupDefaultUsers.includes(this.userFormGroup.controls.username.value?.trim() ?? ''));
+  }
+
+  protected setDefaultPassword(enabled: boolean): void {
+    this.draftDefaultPassword = enabled;
+    if (enabled) this.userFormGroup.patchValue({ password: '', confirmPassword: '' }, { emitEvent: false });
+    this.configurePasswordValidators(!enabled && !this.selectedDraftUser()?.password);
   }
 
   loadUsers(): void {
@@ -105,7 +159,6 @@ export class UserManagementComponent implements OnInit, AfterViewInit {
       next: (res) => {
         this.users = res.users;
         this.roleOptions = res.roles || [];
-        this.dataSource.data = res.users;
         this.isLoading = false;
       },
       error: (err) => {
@@ -116,6 +169,7 @@ export class UserManagementComponent implements OnInit, AfterViewInit {
   }
 
   newUser(): void {
+    if (this.setupDraft?.locked()) return;
     this.selectedUser = null;
     this.resetUserForm();
     this.openUserDialog();
@@ -130,6 +184,7 @@ export class UserManagementComponent implements OnInit, AfterViewInit {
   }
 
   private resetUserForm(): void {
+    this.draftDefaultPassword = false;
     this.configurePasswordValidators(true);
     this.userFormGroup.reset({
       username: '',
@@ -142,6 +197,7 @@ export class UserManagementComponent implements OnInit, AfterViewInit {
   }
 
   editUser(user: ManagedUser): void {
+    if (this.setupDraft?.locked()) return;
     this.selectedUser = user;
     this.configurePasswordValidators(false);
     this.userFormGroup.reset({
@@ -152,10 +208,12 @@ export class UserManagementComponent implements OnInit, AfterViewInit {
       password: '',
       confirmPassword: ''
     });
+    if (this.setupDraft) this.setDefaultPassword(Boolean(this.selectedDraftUser()?.usesDefaultPassword));
     this.openUserDialog();
   }
 
   saveUser(): void {
+    if (this.setupDraft?.locked()) return;
     if (this.userFormGroup.invalid) {
       this.userFormGroup.markAllAsTouched();
       return;
@@ -179,6 +237,21 @@ export class UserManagementComponent implements OnInit, AfterViewInit {
     if (password) {
       payload.password = password;
       payload.confirmPassword = `${value.confirmPassword || ''}`;
+    }
+
+    if (this.setupDraft) {
+      const previous = this.selectedDraftUser();
+      const next: DraftUser = {
+        username: payload.username,
+        email: payload.email,
+        role: payload.role ?? '',
+        active: payload.active !== false,
+        ...(this.draftDefaultPassword ? { usesDefaultPassword: true } : { password: payload.password || previous?.password }),
+      };
+      this.setupDraft.save(previous ?? null, next);
+      this.closeUserDialog();
+      this.refreshDraft();
+      return;
     }
 
     if (!this.selectedUser && !payload.password) {
@@ -208,6 +281,7 @@ export class UserManagementComponent implements OnInit, AfterViewInit {
   }
 
   sendPasswordReset(): void {
+    if (this.setupDraft) return;
     const user = this.selectedUser;
     if (!user || !user.email || this.isSendingReset) return;
     if (!confirm(`Email a password reset link to ${user.email}?`)) return;
@@ -226,7 +300,14 @@ export class UserManagementComponent implements OnInit, AfterViewInit {
   }
 
   deleteUser(user: ManagedUser): void {
+    if (this.setupDraft?.locked()) return;
     if (!confirm(`Delete ${user.username}?`)) return;
+    if (this.setupDraft) {
+      const previous = this.setupDraft.read().find(row => row.username === user._id);
+      if (previous) this.setupDraft.remove(previous);
+      this.refreshDraft();
+      return;
+    }
 
     this.userManagementService.deleteUser(user._id).subscribe({
       next: () => {
@@ -295,7 +376,6 @@ export class UserManagementComponent implements OnInit, AfterViewInit {
     this.users = index >= 0
       ? [...this.users.slice(0, index), user, ...this.users.slice(index + 1)]
       : [...this.users, user];
-    this.dataSource.data = this.users;
   }
 
   private openUserDialog(): void {

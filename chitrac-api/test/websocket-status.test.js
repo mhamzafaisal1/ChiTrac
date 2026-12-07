@@ -67,6 +67,7 @@ test('public status connections exclude initial data, broadcasts and private req
     assert.ok(logDocuments.some(log => log.name === 'ws-log'));
     assert.ok(logDocuments.some(log => log.name === 'ws-error'));
     for (const { doc } of logDocuments) {
+        assert.equal(doc.service, 'server-api');
         assert.ok(doc.timestamps.create instanceof Date);
         assert.ok(doc.timestamps.active instanceof Date);
         assert.ok(doc.timestamps.update instanceof Date);

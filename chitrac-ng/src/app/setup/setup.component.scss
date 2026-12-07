@@ -1,0 +1,20 @@
+@use '../styles/navigation-grid';
+
+:host { color: var(--theme-color-text); }
+
+.setup-header {
+  min-height: 60px;
+  padding: 4px 14px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  background: var(--theme-color-header-background);
+  color: var(--theme-color-header-icon);
+}
+
+.setup-brand { font-size: 1.3rem; color: var(--sg-color-primary-blue); }
+.setup-mode { flex: 1; padding: .7rem 1rem; border-radius: 4px; background: var(--sg-color-blue-gray-medium-300); }
+.setup-theme { display: flex; align-items: center; gap: .5rem; }
+.setup-note { margin: 16px 0 0; }
+.setup-status { max-width: 38rem; padding: 1rem; background: var(--theme-color-surface-container); }

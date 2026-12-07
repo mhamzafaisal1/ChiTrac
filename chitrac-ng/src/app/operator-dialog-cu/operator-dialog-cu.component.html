@@ -1,7 +1,5 @@
 <div [formGroup]="operatorFormGroup">
-  <h2 *ngIf="operatorName && operator._id" mat-dialog-title>Editing {{operatorName}}</h2>
-  <h2 *ngIf="operator.name && !operator._id" mat-dialog-title>Creating {{operator.name}}</h2>
-  <h2 *ngIf="!operator.name" mat-dialog-title>Create New Operator</h2>
+  <h2 mat-dialog-title>{{ operatorName ? 'Editing ' + operatorName : 'Create New Operator' }}</h2>
   <mat-dialog-content id="OperatorConfigDialog">
     <mat-form-field>
       <mat-label>ID</mat-label>
@@ -25,40 +23,38 @@
     </div>
     
     <!-- Complex Name Form -->
-    <div *ngIf="useComplexName" [formGroup]="complexNameFormGroup" style="border: 1px solid #e0e0e0; padding: 16px; border-radius: 4px;">
-      <h3 style="margin-top: 0;">Name Details</h3>
-      
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+    <div *ngIf="useComplexName" [formGroup]="complexNameFormGroup" class="name-details">
+      <h3>Name Details</h3>
+
+      <div class="name-fields">
         <mat-form-field>
-          <mat-label>First Name *</mat-label>
+          <mat-label>Prefix</mat-label>
+          <input matInput formControlName="prefix" placeholder="Dr., Mr., Ms." />
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>First Name</mat-label>
           <input matInput formControlName="first" />
         </mat-form-field>
-        
-        <mat-form-field>
-          <mat-label>Last Name *</mat-label>
-          <input matInput formControlName="surname" />
-        </mat-form-field>
-      </div>
-      
-      <mat-form-field>
-        <mat-label>Prefix (e.g., Dr., Mr., Ms.)</mat-label>
-        <input matInput formControlName="prefix" />
-      </mat-form-field>
-      
-      <mat-form-field>
-        <mat-label>Suffix (e.g., Jr., Sr., II, III)</mat-label>
-        <input matInput formControlName="suffix" />
-      </mat-form-field>
-      
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+
         <mat-form-field>
           <mat-label>Middle Name</mat-label>
           <input matInput formControlName="middle" />
         </mat-form-field>
-        
+
         <mat-form-field>
           <mat-label>Middle Initial</mat-label>
           <input matInput formControlName="middleInitial" maxlength="1" />
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>Last Name</mat-label>
+          <input matInput formControlName="surname" />
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>Suffix</mat-label>
+          <input matInput formControlName="suffix" placeholder="Jr., Sr., II, III" />
         </mat-form-field>
       </div>
       
@@ -89,7 +85,7 @@
   </mat-dialog-content>
   <mat-dialog-actions>
     <button mat-button cdkFocusInitial [mat-dialog-close]="'cancel'">Cancel</button>
-    <button type="button" mat-button (click)="submitEvent.emit(operator)" [disabled]="!isFormValid">Ok</button>
+    <button type="button" mat-button (click)="submitOperator()" [disabled]="!isFormValid">Ok</button>
   </mat-dialog-actions>
   <br />
   <div *ngIf="error" class="error" style="text-align: center; width: 100%; color: red; margin-top: 10px;">

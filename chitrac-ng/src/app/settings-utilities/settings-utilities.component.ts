@@ -14,7 +14,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { PercentBreakpoints, SettingsService } from '../services/settings.service';
-import { UtilitiesService, RebootResponse, MongoUsbBackupResponse, DeleteNodeLogsResponse } from '../services/utilities.service';
+import { DatafeedRestartResponse, DeleteNodeLogsResponse, MongoUsbBackupResponse, NodeLogStorage, RebootResponse, UtilitiesService } from '../services/utilities.service';
 import { WebsocketConnectionStatus, WebsocketService } from '../services/websocket.service';
 import { interval, Subject, Subscription, takeUntil } from 'rxjs';
 
@@ -48,8 +48,11 @@ interface ConfigExportCollection {
 export class SettingsUtilitiesComponent implements OnInit, OnDestroy {
   private readonly destroy$ = new Subject<void>();
   private rebootCountdownSubscription: Subscription | null = null;
+  private nodeLogStorageSubscription?: Subscription;
 
   isRebootLoading = false;
+  isDatafeedRestartLoading = false;
+  isDatafeedRestartAvailable = true;
   isRebootScheduled = false;
   rebootRemainingSeconds = 0;
   rebootExecutesAt: string | null = null;
@@ -85,8 +88,11 @@ export class SettingsUtilitiesComponent implements OnInit, OnDestroy {
     { name: 'config-shift-maintenance', label: 'Maintenance Shifts' }
   ];
   lastRebootResponse: RebootResponse | null = null;
+  lastDatafeedRestartResponse: DatafeedRestartResponse | null = null;
   lastBackupResponse: MongoUsbBackupResponse | null = null;
   lastDeleteNodeLogsResponse: DeleteNodeLogsResponse | null = null;
+  nodeLogStorage: NodeLogStorage | null = null;
+  isNodeLogStorageLoading = true;
   websocketStatus: WebsocketConnectionStatus = 'disconnected';
   websocketMessage = 'No websocket messages received.';
   websocketError: string | null = null;
@@ -100,6 +106,7 @@ export class SettingsUtilitiesComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadRebootStatus();
+    this.loadNodeLogStorage();
 
     this.websocketService.status$
       .pipe(takeUntil(this.destroy$))
@@ -397,6 +404,9 @@ export class SettingsUtilitiesComponent implements OnInit, OnDestroy {
   }
 
   private applyRebootStatus(response: Partial<RebootResponse>): void {
+    if (response.available !== undefined) {
+      this.isDatafeedRestartAvailable = response.available;
+    }
     this.isRebootScheduled = response.scheduled === true;
     this.rebootExecutesAt = response.executesAt || null;
     this.rebootRemainingSeconds = response.remainingSeconds || 0;
@@ -517,6 +527,51 @@ export class SettingsUtilitiesComponent implements OnInit, OnDestroy {
     });
   }
 
+  restartDatafeed(): void {
+    if (!confirm('Restart the Datafeed API? Incoming machine data may be interrupted briefly.')) return;
+
+    this.isDatafeedRestartLoading = true;
+    this.lastDatafeedRestartResponse = null;
+    this.utilitiesService.restartDatafeed().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (response) => {
+        this.lastDatafeedRestartResponse = response;
+        this.isDatafeedRestartLoading = false;
+      },
+      error: (error) => {
+        this.lastDatafeedRestartResponse = {
+          success: false,
+          error: error.error?.error || 'Could not confirm that the Datafeed API restarted. Check the service status.'
+        };
+        this.isDatafeedRestartLoading = false;
+      }
+    });
+  }
+
+  private loadNodeLogStorage(): void {
+    this.nodeLogStorageSubscription?.unsubscribe();
+    this.isNodeLogStorageLoading = true;
+    this.nodeLogStorageSubscription = this.utilitiesService.getNodeLogStorage().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (storage) => {
+        this.nodeLogStorage = storage;
+        this.isNodeLogStorageLoading = false;
+      },
+      error: () => {
+        this.nodeLogStorage = null;
+        this.isNodeLogStorageLoading = false;
+      }
+    });
+  }
+
+  formatStorageBytes(bytes: number): string {
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+    let unit = 0;
+    while (bytes >= 1024 && unit < units.length - 1) {
+      bytes /= 1024;
+      unit++;
+    }
+    return `${bytes.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${units[unit]}`;
+  }
+
   deleteOldNodeLogs(): void {
     if (!this.nodeLogsCutoffDate) {
       this.snackBar.open('Choose a log cleanup date first.', 'Close', {
@@ -540,6 +595,7 @@ export class SettingsUtilitiesComponent implements OnInit, OnDestroy {
       next: (response) => {
         this.lastDeleteNodeLogsResponse = response;
         this.isDeleteNodeLogsLoading = false;
+        if (response.success) this.loadNodeLogStorage();
 
         const message = response.message || `Deleted ${response.deletedCount || 0} Node.js log files.`;
         this.snackBar.open(message, 'Close', {
@@ -549,6 +605,7 @@ export class SettingsUtilitiesComponent implements OnInit, OnDestroy {
       },
       error: (error) => {
         const message = error.error?.details || error.error?.error || error.error?.message || 'Failed to delete old Node.js logs';
+        if (error.error?.deletedCount > 0) this.loadNodeLogStorage();
 
         this.lastDeleteNodeLogsResponse = {
           success: false,

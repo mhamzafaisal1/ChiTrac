@@ -1,17 +1,13 @@
 /*** Angular Imports */
-import { AfterViewInit, Component, OnInit, OnDestroy, ViewChild, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, Input, LOCALE_ID, OnInit, OnDestroy, inject } from '@angular/core';
+import { CommonModule, formatNumber } from '@angular/common';
+import { BaseTableColumnOptions, BaseTableComponent } from '../components/base-table/base-table.component';
 
 /*** Material Imports */
-import { MatTableModule, MatTableDataSource } from '@angular/material/table';
-import { PageEvent, MatPaginator } from '@angular/material/paginator';
-import { MatSort, MatSortModule } from '@angular/material/sort';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
-import { SelectionModel } from '@angular/cdk/collections';
-import { MatCheckboxModule } from '@angular/material/checkbox';
 
 /*** rxjs Imports */
 import { defer, EMPTY, Subscription } from 'rxjs';
@@ -26,17 +22,15 @@ import { ItemDialogCuComponent } from '../item-dialog-cu/item-dialog-cu.componen
 
 /*** Service Imports */
 import { ConfigurationService } from '../configuration.service';
+import { nextDraftId, SetupDraft } from '../setup/setup-draft';
 
 @Component({
   selector: 'app-item-grid',
   standalone: true,
   imports: [
     PageLoadStateComponent,
+    BaseTableComponent,
     CommonModule,
-    MatTableModule,
-    MatPaginator,
-    MatSortModule,
-    MatCheckboxModule,
     MatDividerModule,
     MatButtonModule,
     MatIconModule
@@ -44,16 +38,28 @@ import { ConfigurationService } from '../configuration.service';
   templateUrl: './item-grid.component.html',
   styleUrl: './item-grid.component.scss'
 })
-export class ItemGridComponent implements OnInit, OnDestroy, AfterViewInit {
-  selectionModel = new SelectionModel<ItemConfig>(false, []);
-  page: number = 1;
-  paginationSize: number = 10;
-  displayedColumns: string[] = ['photo', 'id', 'name', 'standard', 'active'];
-  dataSource = new MatTableDataSource<ItemConfig>([]);
+export class ItemGridComponent implements OnInit, OnDestroy {
+  selectedRow: ItemConfig | null = null;
+  @Input() setupDraft?: SetupDraft<ItemConfig>;
+  readonly displayedColumns = ['Image', 'ID', 'Name', 'Pace Standard', 'Active'];
+  readonly pageSizes = [5, 10, 25, 100];
+  readonly columnOptions: Record<string, BaseTableColumnOptions<ItemConfig>> = {
+    Image: { sortable: false },
+    ID: { field: 'id' },
+    Name: { field: 'name' },
+    'Pace Standard': {
+      valueGetter: ({ data }) => data?.standard || 0,
+      valueFormatter: ({ value }) => formatNumber(value, this.locale, '1.0-0'),
+      getQuickFilterText: ({ value }) => formatNumber(value, this.locale, '1.0-0'),
+    },
+    Active: { valueGetter: ({ data }) => data?.active ? 'Active' : 'Inactive' },
+  };
+  readonly rowIdentity = (row: ItemConfig) => String(row._id ?? row.id);
+  private readonly locale = inject(LOCALE_ID);
   isLoading = true;
 
   sub: Subscription;
-  items: ItemConfig[];
+  items: ItemConfig[] = [];
   error: string | null = null;
   emptyItem: ItemConfig = new ItemConfig().deserialize({ 
     id: null, 
@@ -64,9 +70,6 @@ export class ItemGridComponent implements OnInit, OnDestroy, AfterViewInit {
     area: 0,
     department: ''
   });
-
-  @ViewChild(MatPaginator) paginator!: MatPaginator;
-  @ViewChild(MatSort) sort: MatSort;
 
   constructor(private configurationService: ConfigurationService) {}
 
@@ -102,13 +105,10 @@ export class ItemGridComponent implements OnInit, OnDestroy, AfterViewInit {
     this.isLoading = false;
     this.error = null;
     this.items = res;
-    this.dataSource.data = res;
-    const selectedId = this.selectionModel.selected[0]?._id;
-    const selected = selectedId == null ? undefined : res.find(row => row._id === selectedId);
-    this.selectionModel.clear();
-    if (selected) this.selectionModel.select(selected);
-    this.dataSource.paginator = this.paginator;
-    this.dataSource.sort = this.sort;
+    const selectedRow = this.selectedRow;
+    this.selectedRow = selectedRow
+      ? this.items.find(row => this.rowIdentity(row) === this.rowIdentity(selectedRow)) ?? null
+      : null;
   };
 
   private handleError = (error: any) => {
@@ -124,6 +124,10 @@ export class ItemGridComponent implements OnInit, OnDestroy, AfterViewInit {
   );
 
   ngOnInit() {
+    if (this.setupDraft) {
+      this.refreshDraft();
+      return;
+    }
     this.sub = this.getItems.subscribe({
       next: (res: ItemConfig | ItemConfig[]) => {
         const items = Array.isArray(res) ? res : [res];
@@ -134,11 +138,6 @@ export class ItemGridComponent implements OnInit, OnDestroy, AfterViewInit {
         this.error = 'Failed to load items. Please try again.';
       }
     });
-  }
-
-  ngAfterViewInit(): void {
-    this.dataSource.paginator = this.paginator;
-    this.dataSource.sort = this.sort;
   }
 
   private refreshTable() {
@@ -159,8 +158,16 @@ export class ItemGridComponent implements OnInit, OnDestroy, AfterViewInit {
 
   retryLoad(): void { this.refreshTable(); }
 
-  handlePageEvent(e: PageEvent) {
-    this.page = e.pageIndex;
+  loadDraftDefaults(): void {
+    if (!this.setupDraft) return;
+    this.setupDraft.loadDefaults();
+    this.refreshDraft();
+  }
+
+  private refreshDraft(): void {
+    this.items = this.setupDraft?.read() ?? [];
+    this.selectedRow = null;
+    this.isLoading = false;
   }
 
   ngOnDestroy() {
@@ -168,6 +175,13 @@ export class ItemGridComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   openDialog(item: ItemConfig | null): void {
+    if (this.setupDraft) {
+      if (this.setupDraft.locked()) return;
+      const data = { ...structuredClone(item ?? { ...this.emptyItem, id: nextDraftId(this.setupDraft.read(), 1) }), draftMode: true };
+      const dialogRef = this.dialog.open(ItemDialogCuComponent, { data, disableClose: true });
+      this.setupDialogHandlers(dialogRef, item);
+      return;
+    }
     if (item) {
       // Editing existing item
       const data = structuredClone(item);
@@ -192,7 +206,7 @@ export class ItemGridComponent implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
-  private setupDialogHandlers(dialogRef: any): void {
+  private setupDialogHandlers(dialogRef: any, item: ItemConfig | null = null): void {
     dialogRef.afterClosed().subscribe((dialogItem: any) => {
       if (!this.isItemPayload(dialogItem)) {
         console.log('Cancelled');
@@ -201,6 +215,12 @@ export class ItemGridComponent implements OnInit, OnDestroy, AfterViewInit {
 
       const applyAfterMachinesOffline = !!dialogItem.applyAfterMachinesOffline;
       const payload = this.sanitize(dialogItem);
+      if (this.setupDraft) {
+        const { photoFile, ...draftItem } = payload;
+        this.setupDraft.save(item, new ItemConfig().deserialize(draftItem));
+        this.refreshDraft();
+        return;
+      }
       const action$ = payload._id
         ? this.configurationService.putItemConfig(payload, applyAfterMachinesOffline)
         : this.configurationService.postItemConfig(payload, applyAfterMachinesOffline);
@@ -208,7 +228,7 @@ export class ItemGridComponent implements OnInit, OnDestroy, AfterViewInit {
       action$.subscribe({
         next: (res) => {
           console.log('Success:', res);
-          this.selectionModel.clear();
+          this.selectedRow = null;
         },
         error: (err) => {
           console.error('Operation failed:', err);
@@ -237,11 +257,16 @@ export class ItemGridComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   deleteItem(item: ItemConfig): void {
+    if (this.setupDraft) {
+      this.setupDraft.remove(item);
+      this.refreshDraft();
+      return;
+    }
     if (item) {
       this.configurationService.deleteItemConfig(item._id).subscribe({
         next: (res) => {
           console.log('Delete successful:', res);
-          this.selectionModel.clear();
+          this.selectedRow = null;
         },
         error: (err) => {
           console.error('Delete failed:', err);
