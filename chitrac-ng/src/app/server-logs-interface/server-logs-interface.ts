@@ -34,7 +34,8 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
   endTime: string = '';
   timeframeMode: TimeframePickerMode = 'custom';
   selectedLevel: string = '';
-  columns: string[] = ['Timestamp', 'Level', 'Message', 'Hostname'];
+  selectedService = '';
+  columns: string[] = ['Timestamp', 'Level', 'Service', 'Message', 'Hostname'];
   rows: any[] = [];
   isDarkTheme: boolean = false;
   isLoading: boolean = false;
@@ -97,6 +98,7 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
       start: this.startTime,
       end: this.endTime,
       level: this.selectedLevel || undefined,
+      service: this.selectedService || undefined,
       limit: this.pageSize,
       skip: 0
     };
@@ -121,19 +123,22 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
     }
 
     this.isLoading = true;
-    this.currentPage++;
+    const nextPage = this.currentPage + 1;
 
     const options = {
       start: this.startTime,
       end: this.endTime,
       level: this.selectedLevel || undefined,
+      service: this.selectedService || undefined,
       limit: this.pageSize,
-      skip: this.currentPage * this.pageSize
+      skip: nextPage * this.pageSize
     };
 
     this.serverLogsService.getServerLogs(options).subscribe({
       next: (response) => {
-        this.processLogs([...this.rows, ...response.logs]);
+        this.processLogs(response.logs, true);
+        this.currentPage = nextPage;
+        this.totalCount = response.pagination.total;
         this.hasMore = response.pagination.hasMore;
         this.isLoading = false;
       },
@@ -144,15 +149,17 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
     });
   }
 
-  private processLogs(logs: ServerLog[]): void {
-    this.rows = logs.map(log => ({
+  private processLogs(logs: ServerLog[], append = false): void {
+    const rows = logs.map(log => ({
       _id: log._id,
       'Timestamp': new Date(log.timestamp).toLocaleString(),
       'Level': log.level.toUpperCase(),
       'Message': this.truncateMessage(log.message, 100),
       'Hostname': log.hostname,
+      'Service': log.service ?? 'Unknown',
       _fullLog: log // Store full log for modal
     }));
+    this.rows = append ? [...this.rows, ...rows] : rows;
   }
 
   private truncateMessage(message: string, maxLength: number): string {

@@ -21,6 +21,10 @@
         <span class="meta-label">Level:</span>
         <span class="meta-value level-badge" [ngClass]="getLevelClass()">{{ logData.level?.toUpperCase() || 'UNKNOWN' }}</span>
       </div>
+      <div class="log-meta-item">
+        <span class="meta-label">Service</span>
+        <span class="meta-value">{{ logData.service ?? 'Unknown' }}</span>
+      </div>
       <div class="log-meta-item" *ngIf="logData.hostname">
         <span class="meta-label">Hostname:</span>
         <span class="meta-value">{{ logData.hostname }}</span>

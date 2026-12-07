@@ -60,7 +60,8 @@
   margin-bottom: 20px;
   flex-wrap: wrap;
 
-  .level-filter {
+  .level-filter,
+  .service-filter {
     min-width: 150px;
   }
 
@@ -160,7 +161,8 @@
     flex-direction: column;
     align-items: stretch;
 
-    .level-filter {
+    .level-filter,
+    .service-filter {
       width: 100%;
     }
   }

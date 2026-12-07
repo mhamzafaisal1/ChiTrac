@@ -2,6 +2,7 @@ const WebSocket = require('ws');
 const crypto = require('crypto');
 const timestampsSchema = require('../schemas/timestampsSchema');
 const { sanitizeLogValue } = require('../utils/logSanitizer');
+const { SERVER_LOG_SERVICE } = require('./mongoLogTransport');
 
 const WS_PORT = 50001;
 const LOG_COLLECTION = 'ws-log';
@@ -209,6 +210,7 @@ function createLogHelpers(server) {
         const doc = sanitizeLogValue({
             event,
             ...details,
+            service: SERVER_LOG_SERVICE,
             timestamps: timestampsSchema.utils.stampInit(new Date())
         });
         delete doc.timestamp;
@@ -226,6 +228,7 @@ function createLogHelpers(server) {
             message: error?.message || String(error),
             stack: error?.stack,
             ...details,
+            service: SERVER_LOG_SERVICE,
             timestamps: timestampsSchema.utils.stampInit(new Date())
         });
         delete doc.timestamp;

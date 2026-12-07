@@ -1,7 +1,7 @@
 const timestampsSchema = require('../schemas/timestampsSchema');
 const { sanitizeLogValue } = require('./logSanitizer');
 
-function serverLogQuery({ start, end, level } = {}) {
+function serverLogQuery({ start, end, level, service } = {}) {
   const query = {};
   if (start || end) {
     const range = {};
@@ -15,6 +15,7 @@ function serverLogQuery({ start, end, level } = {}) {
     ];
   }
   if (level) query.level = level;
+  if (service) query.service = service === 'unknown' ? null : service;
   return query;
 }
 
@@ -26,6 +27,7 @@ function formatServerLog(log) {
     // Compatibility alias for existing log-viewer clients, not a stored field.
     timestamp,
     level: log.level || 'unknown', message: log.message || '', hostname: log.hostname || 'unknown',
+    service: log.service ?? null,
     request: log.request, authentication: log.authentication,
     meta: log.request || log.authentication ? {
       ...(log.meta && typeof log.meta === 'object' ? log.meta : {}),

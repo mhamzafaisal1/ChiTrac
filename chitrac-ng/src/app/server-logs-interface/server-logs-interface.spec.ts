@@ -49,7 +49,18 @@ describe('Server Logs timeframe', () => {
     expect(getServerLogs.calls.mostRecent().args[0]).toEqual({ ...initial, ...range, level: 'warn', skip: 0 });
     expect(page.timeframeMode).toBe('yesterday');
 
+    const serverLog = { _id: 'server', timestamp: new Date(), level: 'warn', message: 'Server warning', service: 'server-api' };
+    getServerLogs.and.returnValue(of({ logs: [serverLog], pagination: { total: 2, hasMore: true } }));
+    page.selectedService = 'server-api';
+    page.fetchLogs();
+    const filtered = { ...initial, ...range, level: 'warn', service: 'server-api', skip: 0 };
+    expect(getServerLogs.calls.mostRecent().args[0]).toEqual(filtered);
+    expect(page.rows[0].Service).toBe('server-api');
+
+    const nextLog = { ...serverLog, _id: 'next', message: 'Another warning' };
+    getServerLogs.and.returnValue(of({ logs: [nextLog], pagination: { total: 2, hasMore: false } }));
     page.loadMore();
-    expect(getServerLogs.calls.mostRecent().args[0]).toEqual({ ...initial, ...range, level: 'warn', skip: page.pageSize });
+    expect(getServerLogs.calls.mostRecent().args[0]).toEqual({ ...filtered, skip: page.pageSize });
+    expect(page.rows.map(row => row._fullLog)).toEqual([serverLog, nextLog]);
   });
 });

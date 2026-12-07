@@ -18,7 +18,7 @@ test('actual Winston transport stores BSON timestamp subschema, request attribut
   const tokenId = new ObjectId();
   logger.http({ message: 'GET /api/spindle/data?%74oken=secret-query', request: { status: 200 },
     authentication: { tokenId: String(tokenId), tokenName: 'Spindle', mode: 'token', result: 'verified' },
-    headers: { authorization: 'Bearer secret-header', 'x-api-key': 'secret-api-key' },
+    service: 'untrusted-service', headers: { authorization: 'Bearer secret-header', 'x-api-key': 'secret-api-key' },
     payload: { token: 'secret-body', hashedToken: 'secret-hash' }, objectId: tokenId });
   logger.error(new Error('Failed /path?token=secret-error-query'));
   logger.end(); await once(logger, 'finish');
@@ -31,6 +31,8 @@ test('actual Winston transport stores BSON timestamp subschema, request attribut
     assert.equal(+doc.timestamps.create, +doc.timestamps.update);
     assert.equal(doc.timestamp, undefined);
     assert.ok(doc.hostname);
+    assert.equal(doc.service, 'server-api');
+    assert.equal(doc.meta.service, undefined);
     assert.ok(!JSON.stringify(doc).includes('secret-'));
   }
   assert.equal(documents[0].authentication.tokenName, 'Spindle');
@@ -112,10 +114,10 @@ test('mixed-format logs filter/count/sort consistently before pagination and pre
   const old = new Date('2026-09-01'), mid = new Date('2026-10-01'), recent = new Date('2026-11-01');
   const db = logDb([
     { _id: 'a', timestamp: old, level: 'http', message: 'old /x?token=secret-legacy' },
-    { _id: 'b', timestamps: schema.utils.stampInit(mid), level: 'http', message: 'middle' },
+    { _id: 'b', timestamps: schema.utils.stampInit(mid), level: 'http', service: 'server-api', message: 'middle' },
     { _id: 'c', timestamp: recent, level: 'error', message: 'legacy recent' },
     { _id: 'd', timestamp: recent, timestamps: schema.utils.stampInit(old), level: 'http', message: 'canonical date wins' },
-    { _id: 'e', timestamps: schema.utils.stampInit(recent), level: 'http', message: 'new',
+    { _id: 'e', timestamps: schema.utils.stampInit(recent), level: 'http', service: 'datafeed-api', message: 'new',
       authentication: { tokenId: 'token-id', tokenName: 'Spindle' }, request: { status: 200 } },
   ]);
   const options = { start: mid, end: recent };
@@ -125,6 +127,13 @@ test('mixed-format logs filter/count/sort consistently before pagination and pre
   assert.equal(page[0]._id, 'c'); assert.equal(+page[0].timestamp, +recent);
   assert.equal(+page[0].timestamps.create, +recent);
   assert.equal(await getServerLogsCount(db, { ...options, level: 'http' }), 2);
+  const serverOptions = { ...options, service: 'server-api', level: 'http', limit: 1 };
+  assert.equal(await getServerLogsCount(db, serverOptions), 1);
+  assert.deepEqual((await fetchServerLogs(db, serverOptions)).map(doc => [doc._id, doc.service]), [['b', 'server-api']]);
+  assert.deepEqual(await fetchServerLogs(db, { ...serverOptions, skip: 1 }), []);
+  const unknownOptions = { ...options, service: 'unknown' };
+  assert.equal(await getServerLogsCount(db, unknownOptions), 1);
+  assert.deepEqual((await fetchServerLogs(db, unknownOptions)).map(doc => [doc._id, doc.service]), [['c', null]]);
   const all = await fetchServerLogs(db);
   assert.equal(all[0].meta.authentication.tokenName, 'Spindle');
   assert.ok(!JSON.stringify(all).includes('secret-legacy'));
