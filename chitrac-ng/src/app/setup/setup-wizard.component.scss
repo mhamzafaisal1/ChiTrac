@@ -1,0 +1,84 @@
+:host {
+  display: block;
+  color: var(--theme-color-text);
+}
+
+.wizard {
+  min-height: calc(100svh - 60px);
+  padding: clamp(1rem, 5vw, 3.5rem);
+  background: var(--theme-color-surface);
+}
+
+.wizard:has(.wizard-settings) {
+  padding: 0;
+  background: var(--sg-color-blue-gray-medium-200);
+}
+
+.wizard-panel {
+  width: min(100%, 54rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2.5rem);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 1rem;
+  background: var(--theme-color-surface-container);
+}
+
+.wizard-panel.wizard-settings {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.wizard-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  margin-bottom: 1.4rem;
+  padding-bottom: .65rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.wizard-settings .wizard-toolbar {
+  margin-bottom: 0;
+  padding: .4rem 1rem;
+  background: var(--theme-color-surface-container);
+}
+
+.step-notice { margin: .75rem 1rem; }
+.step-navigation { margin-inline-start: auto; }
+
+h1 { margin: 0 0 .6rem; font-size: 1.75rem; font-weight: 650; }
+p { margin: 0 0 1.1rem; line-height: 1.6; }
+
+.wizard-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font-size: .875rem;
+}
+
+.wizard-progress li[aria-current] { font-weight: 700; text-decoration: underline; text-underline-offset: .35rem; }
+.wizard-progress .completed { font-weight: 550; }
+
+.review-list { list-style: none; padding: 0; margin: 0 0 1rem; }
+.review-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .4rem .8rem;
+  padding: .55rem 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 17%, transparent);
+}
+.review-list li > div:first-child { display: grid; overflow-wrap: anywhere; }
+.review-list span { font-size: .875rem; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: .5rem; }
+.actions button { min-height: 2.75rem; }
+.notice { padding: .7rem .85rem; border-radius: .4rem; background: var(--theme-color-surface); }

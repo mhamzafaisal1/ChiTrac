@@ -1,0 +1,116 @@
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { provideRouter } from '@angular/router';
+import { SetupWizardComponent } from './setup-wizard.component';
+
+const template = { id: 10042, name: 'Washer', active: true, lanes: [1], stations: [1] };
+
+function response(status: number, payload: object): Promise<Response> {
+  return Promise.resolve({ status, ok: status < 300, json: () => Promise.resolve(payload) } as Response);
+}
+
+describe('SetupWizardComponent', () => {
+  let fixture: ComponentFixture<SetupWizardComponent>;
+  let fetchSpy: jasmine.Spy;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [SetupWizardComponent],
+      providers: [provideHttpClient(), provideNoopAnimations(), provideRouter([])],
+    });
+    fixture = TestBed.createComponent(SetupWizardComponent);
+    fetchSpy = spyOn(window, 'fetch');
+  });
+
+  function root(): HTMLElement { return fixture.nativeElement as HTMLElement; }
+
+  function open(): void {
+    fixture.detectChanges();
+    tick();
+    fixture.detectChanges();
+  }
+
+  function findButton(label: string): HTMLButtonElement | undefined {
+    return Array.from(root().querySelectorAll('button')).find(row => row.textContent.trim() === label);
+  }
+
+  function click(label: string): void {
+    const button = findButton(label);
+    expect(button?.disabled).toBeFalse();
+    button?.click();
+    tick();
+    fixture.detectChanges();
+  }
+
+  it('keeps step defaults in memory across Back and writes only the confirmed draft', fakeAsync(() => {
+    fetchSpy.and.callFake((url: string) => url.endsWith('/open')
+      ? response(200, { templates: { machine: [template] }, roles: ['Root'], configured: ['item', 'operator', 'shift', 'user'], pending: false })
+      : response(202, { state: 'restarting' }));
+    const accepted = jasmine.createSpy('accepted');
+    fixture.componentInstance.accepted.subscribe(accepted);
+
+    open();
+    expect(root().querySelector('h1')?.textContent).toContain('Machines');
+    const toolbar = root().querySelector('.wizard-toolbar')!;
+    expect(toolbar.contains(findButton('Back')!)).toBeTrue();
+    expect(toolbar.contains(findButton('Next')!)).toBeTrue();
+    expect(findButton('Next')?.disabled).toBeTrue();
+    expect(root().querySelector('.cud-buttons button')).toBe(findButton('Load Defaults'));
+    click('Load Defaults');
+    expect(findButton('Load Defaults')?.disabled).toBeTrue();
+    expect(root().textContent).toContain('Washer');
+    click('Next');
+    expect(root().textContent).toContain('already has items configured');
+    click('Back');
+    expect(root().textContent).toContain('Washer');
+    for (let index = 0; index < 4; index++) click('Next');
+    click('Review');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    click('Save and restart');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const [url, init] = fetchSpy.calls.mostRecent().args as [string, RequestInit];
+    expect(url).toBe('/api/init/wizard/apply');
+    expect(JSON.parse(String(init.body)).draft.machine).toEqual([template]);
+    expect(accepted).toHaveBeenCalledOnceWith('restarting');
+    tick(20);
+  }));
+
+  it('shows safe default-user markers and uses the usual limits for custom passwords', fakeAsync(() => {
+    const user = { username: 'root', role: 'Root', active: true, usesDefaultPassword: true };
+    fetchSpy.and.callFake(() => response(200, {
+      templates: { user: [user] }, roles: ['Root'], configured: ['machine', 'item', 'operator', 'shift'], pending: false,
+    }));
+    open();
+    for (let index = 0; index < 4; index++) click('Next');
+    click('Load Defaults');
+    tick(100);
+    fixture.detectChanges();
+    expect(root().textContent).toContain('Uses default password');
+    const edit = root().querySelector<HTMLButtonElement>('[aria-label="Edit root"]')!;
+    edit.click();
+    fixture.detectChanges();
+    tick();
+    const dialog = document.querySelector('mat-dialog-container')!;
+    expect(dialog.querySelector('input[formcontrolname="password"]')).toBeNull();
+    dialog.querySelector<HTMLButtonElement>('mat-slide-toggle button[role="switch"]')!.click();
+    fixture.detectChanges();
+    const password = dialog.querySelector<HTMLInputElement>('input[formcontrolname="password"]')!;
+    expect(password.maxLength).toBe(64);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    tick(20);
+  }));
+
+  it('opens a confirmed plan in Review and retries it without a new draft', fakeAsync(() => {
+    fetchSpy.and.callFake((url: string) => url.endsWith('/open')
+      ? response(200, { configured: ['item', 'operator', 'shift'], planCounts: { machine: 1, user: 3 }, templates: {}, roles: ['Root'], pending: true })
+      : response(202, { state: 'restarting' }));
+    open();
+    expect(root().querySelector('h1')?.textContent).toContain('Review configuration');
+    expect(root().textContent).toContain('3 confirmed');
+    click('Retry save and restart');
+    const [, init] = fetchSpy.calls.mostRecent().args as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ resume: true });
+  }));
+});

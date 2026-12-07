@@ -1,3 +1,11 @@
+#ItemConfigDialog {
+  min-width: min(28rem, 80vw);
+}
+
+#ItemConfigDialog > mat-form-field {
+  display: flex;
+}
+
 .photo-field {
   display: flex;
   align-items: center;

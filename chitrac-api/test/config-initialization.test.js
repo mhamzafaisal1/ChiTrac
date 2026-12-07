@@ -4,8 +4,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { once } = require('node:events');
+const express = require('express');
 const defaults = require('../defaults');
-const { initializeConfigCollections, ensureCollection } = require('../modules/initializeConfigCollections');
+const createInitController = require('../controllers/init');
+const { emptyDefaultCollections, initializeConfigCollections, ensureCollection } = require('../modules/initializeConfigCollections');
 const { main, runInitialization, safeErrorMessage } = require('../scripts/init-config');
 
 function memoryDb(seed = {}) {
@@ -22,6 +25,7 @@ function memoryDb(seed = {}) {
     collection(name) {
       return {
         estimatedDocumentCount: async () => (rows.get(name) || []).length,
+        findOne: async () => rows.get(name)?.[0] ?? null,
         find: () => ({ toArray: async () => structuredClone(rows.get(name) || []) }),
         async insertMany(documents) {
           writes.push({ operation: 'insert', name });
@@ -41,6 +45,92 @@ function memoryDb(seed = {}) {
   };
   return db;
 }
+
+test('setup detects missing or empty default-backed collections without writing', async () => {
+  const db = memoryDb();
+  const config = { machineCollectionName: 'config-site-machine' };
+  assert.deepEqual(await emptyDefaultCollections(db, config), [
+    'config-site-machine', 'config-item', 'config-status', 'config-operator', 'config-shift', 'config-user', 'config-alarm',
+  ]);
+  assert.deepEqual(db.writes, []);
+
+  await initializeConfigCollections(db, config);
+  assert.deepEqual(await emptyDefaultCollections(db, config), []);
+  assert.deepEqual(db.rows.get('config-shift-maintenance'), []);
+  db.rows.set('config-user', []);
+  db.rows.delete('config-site-machine');
+  assert.deepEqual(await emptyDefaultCollections(db, config), ['config-site-machine', 'config-user']);
+});
+
+test('setup lets database read failures propagate instead of treating them as an empty database', async () => {
+  const db = memoryDb();
+  db.collection = () => ({ findOne: async () => { throw new Error('Permission denied'); } });
+  await assert.rejects(emptyDefaultCollections(db), /Permission denied/);
+  assert.deepEqual(db.writes, []);
+});
+
+test('init controller waits for setup success and serializes duplicate requests', async t => {
+  const machine = { id: 101, name: 'Site machine' };
+  const db = memoryDb({ 'config-machine': [machine] });
+  const originalCollection = db.collection.bind(db);
+  let fail = true;
+  let releaseInsert;
+  let beginInsert;
+  const insertStarted = new Promise(resolve => { beginInsert = resolve; });
+  const insertMayFinish = new Promise(resolve => { releaseInsert = resolve; });
+  db.collection = name => {
+    const collection = originalCollection(name);
+    if (name !== 'config-item') return collection;
+    const insert = collection.insertMany;
+    collection.insertMany = async documents => {
+      if (fail) throw new Error('Write failed');
+      beginInsert();
+      await insertMayFinish;
+      return insert(documents);
+    };
+    return collection;
+  };
+
+  let restarts = 0;
+  const app = express();
+  app.use('/api/init', createInitController({ db, config: {}, logger: { info() {}, error() {} } }, () => restarts++));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => {
+    releaseInsert();
+    server.closeAllConnections();
+    return new Promise(resolve => server.close(resolve));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/api/init`;
+  const status = async () => (await (await fetch(`${base}/status`)).json()).state;
+  const post = headers => fetch(`${base}/defaults`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: '{}',
+  });
+
+  assert.equal(await status(), 'setup');
+  assert.equal(db.writes.length, 0);
+  assert.equal((await post({ 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+  assert.equal((await post({ 'Content-Type': 'text/plain' })).status, 415);
+  assert.equal(db.writes.length, 0);
+  assert.equal((await post()).status, 500);
+  assert.equal(await status(), 'setup');
+  assert.equal(restarts, 0);
+
+  fail = false;
+  const pending = post();
+  await insertStarted;
+  assert.equal(await status(), 'seeding');
+  assert.equal((await post()).status, 409);
+  releaseInsert();
+  const result = await pending;
+  assert.equal(result.status, 202);
+  assert.deepEqual(await result.json(), { state: 'restarting' });
+  assert.equal(restarts, 1);
+  assert.equal((await post()).status, 202);
+  assert.equal(restarts, 1);
+  assert.deepEqual(await emptyDefaultCollections(db), []);
+  assert.deepEqual(db.rows.get('config-machine'), [machine]);
+});
 
 test('fresh initialization creates only current config collections and seeds all bundled defaults', async () => {
   const db = memoryDb();
@@ -170,7 +260,7 @@ test('a seed write failure stops later initialization, closes the client and doe
   assert.ok(!messages.some(message => message.includes('complete')));
 });
 
-test('API startup logs each collection failure and continues, including alarm and maintenance failures', async () => {
+test('an explicit error callback reports collection failures and continues', async () => {
   const db = memoryDb();
   const collection = db.collection.bind(db);
   db.collection = name => {

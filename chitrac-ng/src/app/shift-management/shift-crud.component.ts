@@ -36,6 +36,10 @@ import {
   ShiftBreakDialogResult,
 } from './shift-break-dialog.component';
 
+export type ShiftEditorInput = Omit<ShiftDocument, 'breaks'> & {
+  breaks?: Pick<ShiftBreakPayload, 'startTime' | 'endTime'>[];
+};
+
 @Component({
   selector: 'app-shift-crud',
   standalone: true,
@@ -64,7 +68,9 @@ export class ShiftCrudComponent {
 
   /** `add` = blank form; `edit` = load `initialShift`. */
   editorMode = input<'add' | 'edit'>('add');
-  initialShift = input<ShiftDocument | null>(null);
+  initialShift = input<ShiftEditorInput | null>(null);
+  draftMode = input(false);
+  draftSaved = output<ShiftDefinitionPayload>();
   saved = output<void>();
   canceled = output<void>();
 
@@ -226,6 +232,10 @@ export class ShiftCrudComponent {
     this.selection.clear();
 
     const payload = this.buildShiftPayload();
+    if (this.draftMode()) {
+      this.draftSaved.emit(payload);
+      return;
+    }
     this.isSaving = true;
     this.shiftService.saveShiftDefinition(payload).subscribe({
       next: () => {
@@ -386,7 +396,7 @@ export class ShiftCrudComponent {
     this.capturePristineState();
   }
 
-  private applyShiftDocument(doc: ShiftDocument): void {
+  private applyShiftDocument(doc: ShiftEditorInput): void {
     this.editingId = doc._id;
     this.shiftName = doc.name ?? '';
     this.shiftActive = doc.active !== false;

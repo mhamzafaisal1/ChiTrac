@@ -34,6 +34,7 @@ function machineValidator(server) {
     delete body.serial;
 
     const now = new Date();
+    let previousSerial;
     if (req.params?.id) {
       let objectId;
       try {
@@ -47,17 +48,25 @@ function machineValidator(server) {
 
       const existing = await server.db
         .collection(config.machineCollectionName)
-        .findOne({ _id: objectId }, { projection: { timestamps: 1 } });
+        .findOne({ _id: objectId }, { projection: { id: 1, serial: 1, timestamps: 1 } });
 
       if (!existing) {
         return res.status(404).json({ error: 'Machine not found' });
       }
+      previousSerial = existing.id ?? existing.serial;
 
       // Timestamps are server-owned. HTTP JSON turns BSON Dates into strings,
       // so validating timestamps echoed by the client rejects otherwise valid edits.
       body.timestamps = existing.timestamps || timestampsSchema.utils.stampInit(now);
     } else {
       body.timestamps = timestampsSchema.utils.stampInit(now);
+    }
+
+    if (body.id !== previousSerial && (!Number.isSafeInteger(body.id) || body.id < machineSchema.MIN_MACHINE_SERIAL)) {
+      return res.status(400).json({
+        error: 'Validation failed',
+        fieldErrors: { id: 'Enter a machine serial number with at least five digits.' }
+      });
     }
 
     req.body = body;

@@ -9,7 +9,7 @@
   [pageSizes]="pageSizes"
   [enableCsvExport]="false"
   [fillAvailableWidth]="true"
-  [emptyMessage]="!isLoading && !error ? 'No items found.' : ''"
+  [emptyMessage]="!isLoading && !error && !setupDraft?.locked() ? 'No items found.' : ''"
   [cellTemplates]="{ Image: itemPhoto }"
   (rowClicked)="selectedRow = $event"
 ></base-table>
@@ -21,13 +21,16 @@
 <mat-divider></mat-divider>
 
 <div class="cud-buttons">
-  <button mat-flat-button (click)="openDialog(null)">
+  @if (setupDraft; as draft) {
+    <button type="button" mat-flat-button (click)="loadDraftDefaults()" [disabled]="!draft.canLoadDefaults">Load Defaults</button>
+  }
+  <button mat-flat-button (click)="openDialog(null)" [disabled]="setupDraft?.locked()">
     <mat-icon>add</mat-icon> New Item
   </button>
-  <button mat-flat-button [disabled]="!selectedRow" (click)="selectedRow && openDialog(selectedRow)">
+  <button mat-flat-button [disabled]="!selectedRow || setupDraft?.locked()" (click)="selectedRow && openDialog(selectedRow)">
     <mat-icon>edit</mat-icon> Edit Item
   </button>
-  <button mat-flat-button [disabled]="!selectedRow" (click)="selectedRow && deleteItem(selectedRow)">
+  <button mat-flat-button [disabled]="!selectedRow || setupDraft?.locked()" (click)="selectedRow && deleteItem(selectedRow)">
     <mat-icon>delete</mat-icon> Delete Item
   </button>
 </div>

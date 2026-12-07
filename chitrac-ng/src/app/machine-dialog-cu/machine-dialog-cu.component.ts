@@ -22,7 +22,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 
-import { MachineConfig } from '../shared/models/machine.model';
+import { MachineConfig, MIN_MACHINE_SERIAL } from '../shared/models/machine.model';
 
 const ADDRESS_LIST_PATTERN = /^\s*[1-9]\d*\s*(,\s*[1-9]\d*\s*)*$/;
 
@@ -105,12 +105,17 @@ export class MachineDialogCuComponent implements OnInit {
       delete this.dialogData.error;
     }
 
-    this.machine = { ...this.dialogData };
+    const { editingDraft, ...fields } = this.dialogData;
+    this.machine = fields;
     this.machineName = this.machine.name || '';
     this.machineFormGroup = new FormGroup({
       id: new FormControl(this.machine.id, [
         Validators.required,
-        Validators.min(1)
+        control => {
+          const id = control.value;
+          if (this.machine._id && id === this.machine.id) return null;
+          return Number.isSafeInteger(id) && id >= MIN_MACHINE_SERIAL ? null : { machineSerial: true };
+        }
       ]),
       name: new FormControl(this.machine.name, [
         Validators.required,
@@ -130,9 +135,7 @@ export class MachineDialogCuComponent implements OnInit {
         Validators.required,
         addressListValidator()
       ]),
-      type: new FormControl(this.machine.type, [
-        Validators.required
-      ]),
+      type: new FormControl(this.machine.type ?? ''),
       polled: new FormControl(!!this.machine.polled),
       simulated: new FormControl(!!this.machine.simulated),
       active: new FormControl(!!this.machine.active)
@@ -164,7 +167,7 @@ export class MachineDialogCuComponent implements OnInit {
       ipAddress: this.parseIpAddress(String(values.ipAddress).trim()),
       lanes: this.parseAddresses(values.lanes),
       stations: this.parseAddresses(values.stations),
-      type: String(values.type).trim(),
+      type: String(values.type ?? '').trim(),
       polled: !!values.polled,
       simulated: !!values.simulated,
       active: !!values.active,

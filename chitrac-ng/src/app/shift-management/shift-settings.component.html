@@ -16,12 +16,8 @@
       </p>
     </div>
 
-    <div class="shifts-layout">
-      <div class="shift-actions">
-        <button mat-flat-button (click)="openAdd()"><mat-icon>add</mat-icon>Add</button>
-        <button mat-flat-button [disabled]="!canEditOrDelete" (click)="openEdit()"><mat-icon>edit</mat-icon>Edit</button>
-        <button mat-flat-button [disabled]="!canEditOrDelete" (click)="deleteShift()"><mat-icon>delete</mat-icon>Delete</button>
-      </div>
+    <div class="shifts-layout" [class.shifts-layout-draft]="setupDraft">
+      @if (!setupDraft) { <ng-container *ngTemplateOutlet="shiftActions"></ng-container> }
 
       <div class="shift-table-region">
         <div class="table-legend" aria-hidden="true">Shift (name · hours · days · status)</div>
@@ -43,7 +39,19 @@
         </div>
       </div>
     </div>
+    @if (setupDraft) { <ng-container *ngTemplateOutlet="shiftActions"></ng-container> }
   </section>
+
+  <ng-template #shiftActions>
+    <div class="shift-actions" [class.draft-actions]="setupDraft">
+      @if (setupDraft; as draft) {
+        <button type="button" mat-flat-button [disabled]="showEditor || !draft.canLoadDefaults" (click)="loadDraftDefaults()">Load Defaults</button>
+      }
+      <button mat-flat-button [disabled]="setupDraft?.locked()" (click)="openAdd()"><mat-icon>add</mat-icon>Add</button>
+      <button mat-flat-button [disabled]="!canEditOrDelete || setupDraft?.locked()" (click)="openEdit()"><mat-icon>edit</mat-icon>Edit</button>
+      <button mat-flat-button [disabled]="!canEditOrDelete || setupDraft?.locked()" (click)="deleteShift()"><mat-icon>delete</mat-icon>Delete</button>
+    </div>
+  </ng-template>
 
   <section
     *ngIf="showEditor"
@@ -60,6 +68,8 @@
       class="shift-crud-host"
       [editorMode]="editorMode"
       [initialShift]="editorShift"
+      [draftMode]="!!setupDraft"
+      (draftSaved)="saveDraftShift($event)"
       (saved)="onShiftSaved()"
       (canceled)="closeEditor()">
     </app-shift-crud>

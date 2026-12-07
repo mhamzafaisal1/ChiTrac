@@ -2,14 +2,17 @@ import { SelectionModel } from '@angular/cdk/collections';
 import { animate, style, transition, trigger } from '@angular/animations';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, Input, OnInit, OnDestroy, inject, output } from '@angular/core';
+import { DraftShift, nextDraftId, SetupDraft } from '../setup/setup-draft';
+import type { ShiftDefinitionPayload } from '../services/shift.service';
+import type { ShiftEditorInput } from './shift-crud.component';
 import { Subscription } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { ShiftCrudComponent } from './shift-crud.component';
-import { ShiftDocument, ShiftService, ShiftTimeValue } from '../services/shift.service';
+import { ShiftService, ShiftTimeValue } from '../services/shift.service';
 import { formatTimeSafe } from './shift-time.utils';
 import { SettingsService } from '../services/settings.service';
 import { PageLoadStateComponent } from '../components/page-load-state/page-load-state.component';
@@ -64,9 +67,11 @@ export class ShiftSettingsComponent implements OnInit, OnDestroy {
   private readonly shiftService = inject(ShiftService);
   private readonly snackBar = inject(MatSnackBar);
 
-  readonly dataSource = new MatTableDataSource<ShiftDocument>([]);
+  @Input() setupDraft?: SetupDraft<DraftShift>;
+  readonly draftEditorChanged = output<boolean>();
+  readonly dataSource = new MatTableDataSource<ShiftEditorInput>([]);
   readonly displayedColumns = ['summary'];
-  selection = new SelectionModel<ShiftDocument>(
+  selection = new SelectionModel<ShiftEditorInput>(
     false,
     [],
     true,
@@ -75,7 +80,7 @@ export class ShiftSettingsComponent implements OnInit, OnDestroy {
 
   showEditor = false;
   editorMode: 'add' | 'edit' = 'add';
-  editorShift: ShiftDocument | null = null;
+  editorShift: ShiftEditorInput | null = null;
 
   isLoading = false;
 
@@ -91,14 +96,28 @@ export class ShiftSettingsComponent implements OnInit, OnDestroy {
   private readonly allDayValues = Object.keys(this.dayLabels).map(Number);
 
   ngOnInit(): void {
+    if (this.setupDraft) {
+      this.refreshDraft();
+      return;
+    }
     this.loadShifts();
+  }
+
+  private refreshDraft(): void {
+    this.dataSource.data = this.sortShiftsByEndTime((this.setupDraft?.read() ?? []).map(row => ({ ...row, _id: String(row.id) })));
+    this.selection.clear();
+  }
+
+  loadDraftDefaults(): void {
+    this.setupDraft?.loadDefaults();
+    this.refreshDraft();
   }
 
   get canEditOrDelete(): boolean {
     return this.selection.selected.length > 0;
   }
 
-  formatShiftRow(shift: ShiftDocument): string {
+  formatShiftRow(shift: ShiftEditorInput): string {
     const name = shift.name?.trim() ? shift.name : 'Unnamed shift';
     const st = shift.startTime;
     const en = shift.endTime;
@@ -159,7 +178,7 @@ export class ShiftSettingsComponent implements OnInit, OnDestroy {
     }
   }
 
-  private sortShiftsByEndTime(shifts: ShiftDocument[]): ShiftDocument[] {
+  private sortShiftsByEndTime(shifts: ShiftEditorInput[]): ShiftEditorInput[] {
     return [...shifts].sort((a, b) => {
       const endDiff = this.toSortableMinutes(a.endTime) - this.toSortableMinutes(b.endTime);
       if (endDiff !== 0) {
@@ -182,27 +201,41 @@ export class ShiftSettingsComponent implements OnInit, OnDestroy {
   }
 
   openAdd(): void {
+    if (this.setupDraft?.locked()) return;
     this.editorMode = 'add';
     this.editorShift = null;
     this.showEditor = true;
+    if (this.setupDraft) this.draftEditorChanged.emit(true);
   }
 
   openEdit(): void {
     const row = this.selection.selected[0];
-    if (!row) {
+    if (!row || this.setupDraft?.locked()) {
       return;
     }
     this.editorMode = 'edit';
     this.editorShift = row;
     this.showEditor = true;
+    if (this.setupDraft) this.draftEditorChanged.emit(true);
   }
 
   closeEditor(): void {
     this.showEditor = false;
+    if (this.setupDraft) this.draftEditorChanged.emit(false);
   }
 
   onShiftSaved(): void {
     this.selection.clear();
+    this.closeEditor();
+  }
+
+  saveDraftShift(payload: ShiftDefinitionPayload): void {
+    if (!this.setupDraft) return;
+    const previous = this.setupDraft.read().find(row => row.id === this.editorShift?.id) ?? null;
+    const id = previous?.id ?? nextDraftId(this.setupDraft.read(), 1);
+    const { active, activeDays, breaks, startTime, endTime } = payload;
+    this.setupDraft.save(previous, { id, name: payload.name || `Shift ${id}`, active, activeDays, breaks, startTime, endTime });
+    this.refreshDraft();
     this.closeEditor();
   }
 
@@ -212,6 +245,13 @@ export class ShiftSettingsComponent implements OnInit, OnDestroy {
       return;
     }
     if (!confirm(`Delete shift "${row.name || 'Unnamed'}"?`)) {
+      return;
+    }
+    if (this.setupDraft) {
+      const previous = this.setupDraft.read().find(draft => draft.id === row.id);
+      if (previous) this.setupDraft.remove(previous);
+      this.refreshDraft();
+      this.closeEditor();
       return;
     }
     this.shiftService.deleteShift(row._id).subscribe({
@@ -236,7 +276,7 @@ export class ShiftSettingsComponent implements OnInit, OnDestroy {
     });
   }
 
-  selectRow(row: ShiftDocument): void {
+  selectRow(row: ShiftEditorInput): void {
     this.selection.toggle(row);
   }
 }
