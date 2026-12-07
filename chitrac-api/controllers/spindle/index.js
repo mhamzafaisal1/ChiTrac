@@ -24,6 +24,10 @@ module.exports = function (server) {
   return constructor(server);
 };
 
+function requestTimeframe(query) {
+  return query.timeframe ?? (query.shift !== undefined ? "shift" : "today");
+}
+
 function constructor(server) {
   const router = express.Router();
   const db = server.db;
@@ -57,6 +61,8 @@ function constructor(server) {
     addRecordToAggregate,
     addSessionFallback,
     resolveDetailsTimeframe,
+    requestTimeframe,
+    reconcileOperatorItems: true,
   });
 
   function createAggregate(machine, productiveMs = 0) {
@@ -282,8 +288,7 @@ function constructor(server) {
     }
   }
 
-  async function resolveDetailsWindow(req, { maxDays } = {}) {
-    const timeframe = req.query.timeframe || "today";
+  async function resolveDetailsWindow(req, { maxDays, timeframe = req.query.timeframe || "today" } = {}) {
     const now = DateTime.now().setZone(SYSTEM_TIMEZONE);
     if (timeframe === "today") return { timeframe, now, ...todayBounds(now) };
     if (timeframe === "custom") {
@@ -317,7 +322,7 @@ function constructor(server) {
   }
 
   async function resolveDetailsTimeframe(req, keyPrefix) {
-    const window = await resolveDetailsWindow(req);
+    const window = await resolveDetailsWindow(req, { timeframe: requestTimeframe(req.query) });
     if (window.error) return window;
     const { timeframe, now, start, end, dateStr, shiftDoc = null } = window;
     let cacheSegments = [];
@@ -346,7 +351,7 @@ function constructor(server) {
     }
 
     const activeShifts = shiftDoc ? [shiftDoc] : await loadActiveShifts();
-    const allSegments = [...cacheSegments, ...sessionSegments];
+    const allSegments = [...cacheSegments, ...sessionSegments].sort((a, b) => a.start - b.start);
     for (const segment of allSegments) {
       segment.productiveMs = computeShiftElapsedMs(
         activeShifts,

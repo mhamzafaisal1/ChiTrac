@@ -14,6 +14,8 @@ const adminId = new ObjectId();
 const tokenId = new ObjectId();
 const user = { _id: adminId, active: true, permissions: { level: 1 }, local: { username: 'admin' } };
 let tokenDoc, permanent, base, listener, usageUpdates = 0;
+const spxWrites = [];
+let spxInsertError;
 const original = { jwtSecret: config.jwtSecret, enableApiTokenCheck: config.enableApiTokenCheck };
 const collection = {
   async findOne(query) {
@@ -38,8 +40,17 @@ const collection = {
 };
 const server = {
   passport: new (require('passport').Passport)(),
-  db: { collection: name => name === 'auth-tokens' ? collection : { findOne: async query =>
-    String(query._id) === String(adminId) ? user : null } },
+  db: { collection(name) {
+    if (name === 'auth-tokens') return collection;
+    if (name === 'spx') return {
+      async insertOne(document) {
+        if (spxInsertError) throw spxInsertError;
+        document._id = new ObjectId();
+        spxWrites.push(document);
+      },
+    };
+    return { findOne: async query => String(query._id) === String(adminId) ? user : null };
+  } },
   logger: { error() {}, info() {} }
 };
 function userToken() { return jwt.sign({ userId: String(adminId) }, config.jwtSecret); }
@@ -59,6 +70,7 @@ before(async () => {
   await resetToken();
   const app = express();
   app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
   app.use((req, res, next) => {
     if (req.headers['x-test-session'] === 'active') {
       req.isAuthenticated = () => true;
@@ -68,6 +80,7 @@ before(async () => {
   });
   app.use('/api', createApiControllerAccess(server));
   require('../controllers/alpha').registerMachineXmlRoutes(app, server);
+  app.use('/api/biko', require('../controllers/biko')(server));
   app.use('/api/auth', authController(server));
   const passportRoutes = require('../controllers/passport')(server);
   app.use('/api/passport', (req, res, next) => {
@@ -76,6 +89,7 @@ before(async () => {
   });
   app.get('/api/double-check', createVerifyJwtMiddleware(server), (req, res) => res.json({ ok: true }));
   app.use('/api', (req, res) => res.json({ ok: true }));
+  app.use((error, req, res, next) => res.status(error.status || 400).send(error.message));
   listener = app.listen(0, '127.0.0.1');
   await new Promise(resolve => listener.once('listening', resolve));
   base = `http://127.0.0.1:${listener.address().port}`;
@@ -163,6 +177,54 @@ test('directly registered machine XML route is protected and still returns XML f
   assert.match(response.headers.get('content-type'), /xml/);
   assert.match(await response.text(), /<levelOne>/);
 });
+
+test('SPX protects ingestion and preserves JSON and form response shapes', async () => {
+  const url = '/api/biko/spx';
+  const payload = {
+    timestamp: '2026-08-18T13:41:11.108-05:00',
+    machineInfo: { serial: 123 },
+    status: { code: 0, alarmCode: '0', alarmValue: 0 },
+  };
+  await resetToken(['milnor']);
+  assert.equal((await request(url, null, 'POST', payload)).status, 401);
+  assert.equal((await request(url, permanent, 'POST', payload)).status, 403);
+  assert.equal(spxWrites.length, 0);
+
+  tokenDoc.allowedControllers = ['general'];
+  const json = await request(url, null, 'POST', { ...payload, token: permanent });
+  assert.equal(json.status, 200);
+  const timestamp = new Date('2026-08-18T18:41:11.108Z');
+  assert.deepEqual(spxWrites[0], { ...payload, timestamp, _id: spxWrites[0]._id });
+  assert.deepEqual(await json.json(), {
+    receivedBody: { ...payload, timestamp: timestamp.toISOString(), _id: String(spxWrites[0]._id) },
+  });
+
+  const form = await fetch(base + url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-api-key': permanent },
+    body: 'status[code]=0&status[alarmCode]=0',
+  });
+  assert.equal(form.status, 200);
+  const status = { code: '0', alarmCode: '0' };
+  assert.deepEqual(spxWrites[1], { status, _id: spxWrites[1]._id });
+  assert.deepEqual(await form.json(), { status, _id: String(spxWrites[1]._id) });
+
+  const noBody = await fetch(base + url, { method: 'POST', headers: { 'x-api-key': permanent } });
+  assert.equal(noBody.status, 200);
+  assert.equal(await noBody.json(), 'No body received');
+  assert.deepEqual(spxWrites[2], { _id: spxWrites[2]._id });
+
+  spxInsertError = new Error('MongoDB unavailable');
+  try {
+    const failed = await request(url, permanent, 'POST', payload);
+    assert.equal(failed.status, 500);
+    assert.equal(await failed.text(), 'Failed to store SPX message');
+    assert.equal(spxWrites.length, 3);
+  } finally {
+    spxInsertError = undefined;
+  }
+});
+
 test('public bootstrap routes remain accessible while private API routes reject anonymous access', async () => {
   assert.equal((await request('/api/machine/config', null)).status, 200);
   for (const [method, path] of [['GET', '/utilities/settings'], ['POST', '/passport/user/login'],

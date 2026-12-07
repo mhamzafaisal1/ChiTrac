@@ -8,6 +8,7 @@ const config = require("../../modules/config");
 const { enrichVersaAlarm } = require("../../modules/versaAlarms");
 const { DateTime, Duration, Interval } = require("luxon"); //For handling dates and times
 const ObjectId = require("mongodb").ObjectId;
+const { extractToken } = require("../../utils/authMiddleware");
 const startupDT = DateTime.now();
 
 module.exports = function (server) {
@@ -34,6 +35,30 @@ function constructor(server) {
       timezoneOffset: currentDT.toFormat("ZZZ"),
     };
     res.json(responseJSON);
+  });
+
+  router.post("/spx", async (req, res, next) => {
+    const contentType = req.is("application/json", "application/x-www-form-urlencoded");
+    const body = contentType ? req.body : undefined;
+    const message = { ...body };
+    if (typeof message.token === "string" && message.token === extractToken(req)) {
+      delete message.token;
+    }
+
+    try {
+      if (message.timestamp) {
+        message.timestamp = DateTime.fromISO(message.timestamp).toJSDate();
+      }
+      await db.collection("spx").insertOne(message);
+    } catch (error) {
+      const writeError = new Error("Failed to store SPX message", { cause: error });
+      writeError.status = 500;
+      return next(writeError);
+    }
+
+    if (contentType === "application/json") return res.json({ receivedBody: message });
+    if (body) return res.send(message);
+    return res.json("No body received");
   });
 
   router.post("/versa", async (req, res, next) => {
