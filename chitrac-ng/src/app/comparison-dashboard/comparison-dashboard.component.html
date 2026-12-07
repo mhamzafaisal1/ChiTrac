@@ -31,7 +31,7 @@
     <div class="panel-intro">
       <span class="eyebrow">Start Comparison</span>
       <h2>What do you want to compare?</h2>
-      <p>Choose the dataset first, then pick one or two entries and the timeframe to compare.</p>
+      <p>Choose the dataset first, then pick the targets and the timeframe to compare.</p>
     </div>
 
     <div class="choice-grid">
@@ -53,46 +53,64 @@
     <mat-spinner *ngIf="isLoadingOptions" diameter="32"></mat-spinner>
   </section>
 
+  <ng-template #targetSummary>
+    <div class="selection-summary">
+      <mat-icon>compare_arrows</mat-icon>
+      <ng-container *ngFor="let id of selectedIds; let first = first">
+        <strong *ngIf="!first">vs</strong>
+        <span>{{ getOptionLabel(id) }}</span>
+      </ng-container>
+    </div>
+  </ng-template>
+
   <section *ngIf="step === 'chooseEntities'" class="wizard-panel">
     <div class="panel-toolbar">
       <div class="panel-intro compact">
         <span class="eyebrow">{{ getEntityTypeLabel() }}</span>
         <h2>Choose comparison targets</h2>
-        <p>{{ getComparisonModeLabel() || 'Pick the first target and the second dropdown will match it automatically.' }}</p>
+        <p>{{ getComparisonModeLabel() || ('Choose ' + minComparisons + ' to ' + maxComparisons + ' ' + getEntityTypeLabel() + '.') }}</p>
       </div>
-      <button mat-stroked-button type="button" (click)="back()">
-        <mat-icon>arrow_back</mat-icon>
-        Back
-      </button>
+      <div class="step-actions">
+        <button mat-stroked-button type="button" (click)="back()">
+          <mat-icon>arrow_back</mat-icon>
+          Back
+        </button>
+        <button mat-flat-button color="primary" type="button" (click)="next()" [disabled]="getNextDisabled()">
+          Next
+          <mat-icon>arrow_forward</mat-icon>
+        </button>
+      </div>
     </div>
 
-    <div class="selection-row">
-      <mat-form-field appearance="outline">
-        <mat-label>{{ entityType === 'machines' ? 'First Machine' : 'First Operator' }}</mat-label>
-        <mat-select [(ngModel)]="leftSelectionId" (selectionChange)="onSelectionChange('left')">
-          <mat-option *ngFor="let option of options" [value]="option.id">{{ option.label }}</mat-option>
-        </mat-select>
-      </mat-form-field>
-
-      <mat-form-field appearance="outline">
-        <mat-label>{{ entityType === 'machines' ? 'Second Machine' : 'Second Operator' }}</mat-label>
-        <mat-select [(ngModel)]="rightSelectionId" (selectionChange)="onSelectionChange('right')">
-          <mat-option *ngFor="let option of options" [value]="option.id">{{ option.label }}</mat-option>
-        </mat-select>
-      </mat-form-field>
-
-      <button mat-flat-button color="primary" type="button" (click)="next()" [disabled]="getNextDisabled()">
-        Next
-        <mat-icon>arrow_forward</mat-icon>
-      </button>
+    <div class="selection-list">
+      <div *ngFor="let selection of selections; let i = index; let first = first; let last = last" class="selection-row">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ entityType === 'machines' ? 'Machine' : 'Operator' }} {{ i + 1 }}</mat-label>
+          <mat-select [(ngModel)]="selection.id">
+            <mat-option *ngFor="let option of options" [value]="option.id">{{ option.label }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <ng-container *ngIf="!first">
+          <button *ngIf="last; else removeTarget" mat-stroked-button type="button"
+            (click)="addSelection()" [disabled]="selections.length >= maxComparisons">
+            <mat-icon>add</mat-icon>
+            Add
+          </button>
+          <ng-template #removeTarget>
+            <button mat-stroked-button type="button" (click)="removeSelection(i)"
+              [attr.aria-label]="'Remove selection ' + (i + 1)">
+              <mat-icon>remove</mat-icon>
+              Remove
+            </button>
+          </ng-template>
+        </ng-container>
+      </div>
     </div>
 
-    <div *ngIf="canContinueFromEntities()" class="selection-summary">
-      <mat-icon>compare_arrows</mat-icon>
-      <span>{{ getOptionLabel(leftSelectionId) }}</span>
-      <strong>vs</strong>
-      <span>{{ getOptionLabel(rightSelectionId) }}</span>
-    </div>
+    <p *ngIf="hasDuplicateTargets" class="error-message" aria-live="polite">
+      Choose distinct targets when comparing three or more selections.
+    </p>
+    <ng-container *ngIf="canContinueFromEntities()" [ngTemplateOutlet]="targetSummary"></ng-container>
   </section>
 
   <section *ngIf="step === 'chooseTimeframes'" class="wizard-panel">
@@ -103,7 +121,7 @@
         <p>
           {{ isSameEntityComparison()
             ? 'Choose two isolated timeframes for the same selection.'
-            : 'Choose one isolated timeframe for both selections.' }}
+            : 'Choose one timeframe for all selected targets.' }}
         </p>
       </div>
       <div class="step-actions">
@@ -118,11 +136,8 @@
       </div>
     </div>
 
-    <div class="selection-summary timeframe-context">
-      <mat-icon>compare_arrows</mat-icon>
-      <span>{{ getOptionLabel(leftSelectionId) }}</span>
-      <strong>vs</strong>
-      <span>{{ getOptionLabel(rightSelectionId) }}</span>
+    <div class="timeframe-context">
+      <ng-container [ngTemplateOutlet]="targetSummary"></ng-container>
     </div>
 
     <div class="timeframe-buttons">
@@ -173,29 +188,37 @@
     <section *ngIf="!isLoadingResults && polarChartData" class="polar-comparison-section">
       <app-polar-chart
         [data]="polarChartData"
+        [maxValue]="polarChartData.percentMax"
         title="Metric Comparison"
         axisDirection="counterclockwise">
       </app-polar-chart>
+      <p class="chart-scale-note">Total Count is scaled to the highest count in this comparison.</p>
     </section>
 
     <div *ngIf="!isLoadingResults" class="comparison-columns">
-      <article *ngFor="let column of resultColumns" class="comparison-column">
+      <article *ngFor="let column of resultColumns; let first = first" class="comparison-column">
         <h2>{{ column.title }}</h2>
         <p>{{ column.subtitle }}</p>
-        <table>
+        <p *ngIf="resultColumns.length > 2" class="comparison-reference">
+          {{ first ? 'Baseline' : 'Differences vs ' + resultColumns[0].title }}
+        </p>
+        <p *ngIf="!column.rawData">No data for this timeframe.</p>
+        <table *ngIf="column.rawData">
           <tbody>
             <tr *ngFor="let row of column.rows">
-              <th>{{ row.label }}</th>
+              <th scope="row">{{ row.label }}</th>
               <td>
-                <span class="metric-value">{{ row.value }}</span>
-                <span
-                  *ngIf="row.delta"
-                  class="difference-indicator"
-                  [class.positive]="row.delta.direction === 'up'"
-                  [class.negative]="row.delta.direction === 'down'">
-                  <mat-icon>{{ row.delta.icon }}</mat-icon>
-                  <span>{{ row.delta.display }}</span>
-                </span>
+                <div class="metric-values">
+                  <span class="metric-value">{{ row.value }}</span>
+                  <span
+                    *ngIf="row.delta"
+                    class="difference-indicator"
+                    [class.positive]="row.delta.direction === 'up'"
+                    [class.negative]="row.delta.direction === 'down'">
+                    <mat-icon>{{ row.delta.icon }}</mat-icon>
+                    <span>{{ row.delta.display }}</span>
+                  </span>
+                </div>
               </td>
             </tr>
           </tbody>
