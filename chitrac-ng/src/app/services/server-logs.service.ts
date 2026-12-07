@@ -9,6 +9,7 @@ export interface ServerLog {
   message: string;
   meta: any;
   hostname: string;
+  service?: string | null;
 }
 
 export interface ServerLogsResponse {
@@ -33,6 +34,7 @@ export class ServerLogsService {
     start?: string;
     end?: string;
     level?: string;
+    service?: string;
     limit?: number;
     skip?: number;
   }): Observable<ServerLogsResponse> {
@@ -46,6 +48,9 @@ export class ServerLogsService {
     }
     if (options.level) {
       params = params.set('level', options.level);
+    }
+    if (options.service) {
+      params = params.set('service', options.service);
     }
     if (options.limit) {
       params = params.set('limit', options.limit.toString());

@@ -2768,6 +2768,10 @@ function constructor(server) {
       const start = req.query.start ? new Date(req.query.start) : null;
       const end = req.query.end ? new Date(req.query.end) : null;
       const level = req.query.level || null;
+      const { service } = req.query;
+      if (service !== undefined && (typeof service !== 'string' || !/^[a-z0-9-]{1,64}$/.test(service))) {
+        return res.status(400).json({ error: 'Invalid log service filter' });
+      }
       const limit = parseInt(req.query.limit) || 100;
       const skip = parseInt(req.query.skip) || 0;
 
@@ -2781,13 +2785,15 @@ function constructor(server) {
           start,
           end,
           level,
+          service,
           limit: safeLimit,
           skip: safeSkip
         }),
         getServerLogsCount(logDb, {
           start,
           end,
-          level
+          level,
+          service
         })
       ]);
 

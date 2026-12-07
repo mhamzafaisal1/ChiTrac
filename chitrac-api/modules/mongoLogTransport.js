@@ -3,6 +3,8 @@ const os = require('node:os');
 const timestampsSchema = require('../schemas/timestampsSchema');
 const { sanitizeLogValue } = require('../utils/logSanitizer');
 
+const SERVER_LOG_SERVICE = 'server-api';
+
 function logTimestamps(info) {
   const source = info.timestamps;
   return timestampsSchema.utils.stampInit(source?.create || new Date(), source?.start || null, source?.end || null);
@@ -10,8 +12,10 @@ function logTimestamps(info) {
 
 function toLogDocument(info) {
   const { level, message, timestamp, timestamps, request, authentication, ...metadata } = info;
+  delete metadata.service;
   const doc = {
     level, message: String(message ?? ''), timestamps: logTimestamps(info), hostname: os.hostname(),
+    service: SERVER_LOG_SERVICE,
     ...(request ? { request } : {}), ...(authentication ? { authentication } : {}),
     meta: metadata,
   };
@@ -25,6 +29,7 @@ function createLogFormat() {
     format(info => {
       Object.assign(info, sanitizeLogValue(info));
       info.timestamps = logTimestamps(info);
+      info.service = SERVER_LOG_SERVICE;
       delete info.timestamp;
       return info;
     })(),
@@ -49,4 +54,4 @@ class MongoLogTransport extends Transport {
   }
 }
 
-module.exports = { MongoLogTransport, toLogDocument, logTimestamps, createLogFormat };
+module.exports = { MongoLogTransport, toLogDocument, logTimestamps, createLogFormat, SERVER_LOG_SERVICE };

@@ -27,6 +27,16 @@
       </mat-select>
     </mat-form-field>
 
+    <mat-form-field appearance="outline" class="service-filter">
+      <mat-label>Service</mat-label>
+      <mat-select [(ngModel)]="selectedService" [disabled]="isLoading" (selectionChange)="fetchLogs()">
+        <mat-option value="">All services</mat-option>
+        <mat-option value="server-api">Server API</mat-option>
+        <mat-option value="datafeed-api">Datafeed API</mat-option>
+        <mat-option value="unknown">Unknown</mat-option>
+      </mat-select>
+    </mat-form-field>
+
     <div class="button-group">
       <button
         mat-flat-button
