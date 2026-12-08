@@ -260,6 +260,11 @@ test('public display reads work anonymously without exposing settings or mutatio
   assert.equal((await request('/api/reports/analytics/machine-report-email', null, 'POST', {})).status, 401);
 });
 
+test('shift comparison report requires authentication', async () => {
+  const route = '/api/reports/analytics/shift-comparison';
+  assert.equal((await request(route, null, 'POST', {})).status, 401);
+});
+
 test('public display endpoints still enforce supplied token validity and controller scope', async () => {
   const path = '/api/machine/analytics/machine-dashboard-daily-cached';
   await resetToken([]);

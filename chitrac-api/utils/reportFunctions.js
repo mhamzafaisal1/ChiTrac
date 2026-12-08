@@ -72,6 +72,18 @@ function getCountTimestamp(count) {
   return count?.timestamps?.create || count?.timestamps?.active || count?.timestamps?.update;
 }
 
+function comparisonCountCredit(count) {
+  const standard = Number(count.item?.standard);
+  return standard > 0 ? 3600000 / standard : 0;
+}
+
+function comparisonMisfeeds(session, { start, end }) {
+  return Array.isArray(session.misfeeds) ? session.misfeeds.filter(event => {
+    const timestamp = +new Date(getCountTimestamp(event));
+    return timestamp >= +start && timestamp < +end;
+  }).length : 0;
+}
+
 function isTimestampInRange(value, start, end) {
   const timestamp = value ? new Date(value) : null;
   return timestamp instanceof Date && !Number.isNaN(timestamp.getTime()) && timestamp >= start && timestamp <= end;
@@ -443,7 +455,7 @@ async function getCachedDataForDays(db, completeDays, serial) {
  * into machine and machine-item totals.
  * @param {import("mongodb").Db} db
  * @param {Array<{start: Date, end: Date}>} partialDays
- * @param {string|number|undefined} serial  Optional machine serial filter
+ * @param {string|number|number[]|undefined} serial  Optional machine serial filter
  * @param {{ shiftId?: string, includeUntaggedShift?: boolean, exclusiveEnd?: boolean }} [options] Untagged sessions require caller-supplied shift-clipped ranges.
  */
 async function getSessionDataForPartialDays(db, partialDays, serial, options = {}) {
@@ -466,8 +478,8 @@ async function getSessionDataForPartialDays(db, partialDays, serial, options = {
       match.$and = [
         {
           $or: [
-            { "machine.serial": serial },
-            { "machine.id": serial },
+            { "machine.serial": Array.isArray(serial) ? { $in: serial } : serial },
+            { "machine.id": Array.isArray(serial) ? { $in: serial } : serial },
           ],
         },
       ];
@@ -475,7 +487,9 @@ async function getSessionDataForPartialDays(db, partialDays, serial, options = {
 
     if (shiftIdOpt) {
       match.$and ||= [];
-      match.$and.push(sessionShiftFilter(shiftIdOpt, { includeUntagged: options.includeUntaggedShift === true }));
+      match.$and.push(sessionShiftFilter(shiftIdOpt, {
+        includeUntagged: options.includeUntaggedShift === true, shiftAlias: options.shiftAlias,
+      }));
     }
 
     const sessions = await db
@@ -503,6 +517,7 @@ async function getSessionDataForPartialDays(db, partialDays, serial, options = {
             timestamps: 1,
             machine: 1,
             operators: 1,
+            ...(options.comparisonMetrics ? { misfeeds: 1 } : {}),
             countsFiltered: {
               $map: {
                 input: {
@@ -573,6 +588,9 @@ async function getSessionDataForPartialDays(db, partialDays, serial, options = {
           machine: { name: s.machine?.name || "Unknown", serial: key },
           totalCount: 0,
           totalWorkedMs: 0,
+          comparisonWorkedMs: 0,
+          comparisonTimeCreditMs: 0,
+          comparisonMisfeeds: 0,
           totalRuntimeMs: 0,
           totalFaultMs: 0,
           totalPausedMs: 0,
@@ -585,6 +603,7 @@ async function getSessionDataForPartialDays(db, partialDays, serial, options = {
 
       if (!s.sliceMs || s.sliceMs <= 0) continue;
 
+      if (options.comparisonMetrics) bucket.comparisonMisfeeds += comparisonMisfeeds(s, partialDay);
       const timeClass = classifySessionTime(s);
       if (timeClass === "paused") {
         bucket.totalPausedMs += s.sliceMs;
@@ -609,6 +628,7 @@ async function getSessionDataForPartialDays(db, partialDays, serial, options = {
 
       bucket.totalRuntimeMs += runtimeMs;
       if (!isRunSlice) continue;
+      if (options.comparisonMetrics) bucket.comparisonWorkedMs += runtimeMs * Math.max(1, activeStations);
 
       const rawCounts = Array.isArray(s.countsFiltered) ? s.countsFiltered : [];
       const counts = rawCounts
@@ -630,6 +650,9 @@ async function getSessionDataForPartialDays(db, partialDays, serial, options = {
           );
         });
       if (!counts.length) continue;
+      if (options.comparisonMetrics) {
+        bucket.comparisonTimeCreditMs += counts.reduce((total, count) => total + comparisonCountCredit(count), 0);
+      }
 
       const byItem = new Map();
       for (const c of counts) {
@@ -679,13 +702,13 @@ async function getSessionDataForPartialDays(db, partialDays, serial, options = {
         machineSerial: serial,
         machineName: bucket.machine.name,
         totalCounts: bucket.totalCount,
-        workedTimeMs: mergedRuntimeMs,
+        workedTimeMs: options.comparisonMetrics ? bucket.comparisonWorkedMs : mergedRuntimeMs,
         runtimeMs: mergedRuntimeMs,
         faultTimeMs: bucket.totalFaultMs,
         pausedTimeMs: bucket.totalPausedMs,
         totalFaults: bucket.totalFaults,
-        totalMisfeeds: 0,
-        totalTimeCreditMs: 0
+        totalMisfeeds: bucket.comparisonMisfeeds,
+        totalTimeCreditMs: bucket.comparisonTimeCreditMs
       });
 
       // Convert item aggregations to machine-item totals
@@ -893,7 +916,7 @@ async function getOperatorCachedDataForDays(db, completeDays, operatorId) {
  * Query live operator sessions for partial day ranges and aggregate them.
  * @param {import("mongodb").Db} db
  * @param {Array<{start: Date, end: Date}>} partialDays
- * @param {string|number|undefined} operatorId  Optional operator filter
+ * @param {string|number|number[]|undefined} operatorId  Optional operator filter
  * @param {{ shiftId?: string, includeUntaggedShift?: boolean, exclusiveEnd?: boolean }} [options] Untagged sessions require shift-clipped windows.
  */
 async function getOperatorSessionDataForPartialDays(db, partialDays, operatorId, options = {}) {
@@ -908,7 +931,7 @@ async function getOperatorSessionDataForPartialDays(db, partialDays, operatorId,
   for (const partialDay of partialDays) {
     // Simple query - just get sessions that overlap the time window
     const match = {
-      ...(operatorId ? { "operator.id": operatorId } : {}),
+      ...(operatorId ? { "operator.id": Array.isArray(operatorId) ? { $in: operatorId } : operatorId } : {}),
       "timestamps.start": { $lt: partialDay.end },
       $or: [
         { "timestamps.end": { $exists: false } },
@@ -917,7 +940,9 @@ async function getOperatorSessionDataForPartialDays(db, partialDays, operatorId,
     };
 
     if (shiftIdOpt) {
-      match.$and = [sessionShiftFilter(shiftIdOpt, { includeUntagged: options.includeUntaggedShift === true })];
+      match.$and = [sessionShiftFilter(shiftIdOpt, {
+        includeUntagged: options.includeUntaggedShift === true, shiftAlias: options.shiftAlias,
+      })];
     }
 
     // Just get the sessions with the fields we need
@@ -934,6 +959,7 @@ async function getOperatorSessionDataForPartialDays(db, partialDays, operatorId,
         runtime: 1,
         workTime: 1,
         counts: 1,
+        ...(options.comparisonMetrics ? { misfeeds: 1 } : {}),
         timestamps: 1
       })
       .toArray();
@@ -954,6 +980,8 @@ async function getOperatorSessionDataForPartialDays(db, partialDays, operatorId,
           operatorId: opId,
           operatorName: normalizeOperatorName(session.operator?.name, opId),
           totalCounts: 0,
+          comparisonTimeCreditMs: 0,
+          comparisonMisfeeds: 0,
           runtimeMs: 0,
           workedTimeMs: 0,
           faultTimeMs: 0,
@@ -965,6 +993,7 @@ async function getOperatorSessionDataForPartialDays(db, partialDays, operatorId,
       }
 
       const bucket = grouped.get(opId);
+      if (options.comparisonMetrics) bucket.comparisonMisfeeds += comparisonMisfeeds(session, partialDay);
 
       const overlapMs = getSessionOverlapMs(session, partialDay.start, partialDay.end);
       const timeClass = classifySessionTime(session);
@@ -994,6 +1023,10 @@ async function getOperatorSessionDataForPartialDays(db, partialDays, operatorId,
           if (!isTimestampInRange(getCountTimestamp(count), partialDay.start, partialDay.end)) continue;
           if (options.exclusiveEnd && +new Date(getCountTimestamp(count)) === +partialDay.end) continue;
 
+          if (options.comparisonMetrics) {
+            bucket.comparisonTimeCreditMs += comparisonCountCredit(count);
+            bucket.totalCounts += 1;
+          }
           const itemName = count.item?.name;
           if (!itemName) continue;
 
@@ -1003,7 +1036,7 @@ async function getOperatorSessionDataForPartialDays(db, partialDays, operatorId,
 
           const itemCount = count.item?.count ?? 1;
           const itemStandard = count.item?.standard || 0;
-          bucket.totalCounts += itemCount;
+          if (!options.comparisonMetrics) bucket.totalCounts += itemCount;
 
           if (!bucket.itemCounts.has(normalizedName)) {
             bucket.itemCounts.set(normalizedName, {
@@ -1057,8 +1090,8 @@ async function getOperatorSessionDataForPartialDays(db, partialDays, operatorId,
         faultTimeMs: bucket.faultTimeMs,
         pausedTimeMs: bucket.pausedTimeMs,
         totalFaults: bucket.totalFaults,
-        totalMisfeeds: 0,
-        totalTimeCreditMs: 0,
+        totalMisfeeds: bucket.comparisonMisfeeds,
+        totalTimeCreditMs: bucket.comparisonTimeCreditMs,
         itemTotals: itemTotals
       });
     }

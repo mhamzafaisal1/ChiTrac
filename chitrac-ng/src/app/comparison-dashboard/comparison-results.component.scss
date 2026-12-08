@@ -1,0 +1,125 @@
+:host { display: block; }
+
+.comparison-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.polar-comparison-section {
+  margin-bottom: 1rem;
+  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.chart-scale-note {
+  margin: 0 1rem 1rem;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text-color-secondary, #cbd5e1);
+}
+
+.comparison-column {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  overflow: hidden;
+
+  h2 {
+    margin: 0;
+    padding: 1rem 1rem 0.25rem;
+    font-size: 1.1rem;
+    font-weight: 650;
+  }
+
+  p {
+    margin: 0;
+    padding: 0 1rem 0.75rem;
+    color: var(--text-color-secondary, #cbd5e1);
+    font-size: 0.9rem;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  th,
+  td {
+    padding: 0.75rem;
+    border-top: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+    text-align: left;
+  }
+
+  th {
+    width: 45%;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+    color: var(--text-color-secondary, #cbd5e1);
+  }
+
+  td {
+    color: var(--text-color, #f8fafc);
+    font-weight: 650;
+  }
+}
+
+.metric-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.5rem;
+}
+
+.metric-value {
+  overflow-wrap: anywhere;
+}
+
+.difference-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  justify-content: flex-end;
+  font-size: 0.86rem;
+  font-weight: 750;
+  line-height: 1;
+  white-space: nowrap;
+
+  mat-icon {
+    width: 22px;
+    height: 22px;
+    font-size: 22px;
+    line-height: 22px;
+  }
+
+  &.positive {
+    color: #2dd66f;
+  }
+
+  &.negative {
+    color: #ff5c5c;
+  }
+}
+
+:host-context(body:not(.dark-theme)) {
+  .comparison-column {
+    background: #ffffff;
+    border-color: var(--border-color, rgba(15, 23, 42, 0.12));
+  }
+
+  .comparison-column th,
+  .comparison-column td {
+    border-top-color: var(--border-color, rgba(15, 23, 42, 0.1));
+  }
+
+  .comparison-column td {
+    color: var(--text-color, #1f2937);
+  }
+
+  .comparison-column p,
+  .comparison-column th { color: var(--text-color-secondary, #64748b); }
+  .polar-comparison-section { background: #fff; border-color: var(--border-color, rgba(15, 23, 42, 0.12)); }
+}

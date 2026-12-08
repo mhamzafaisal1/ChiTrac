@@ -16,6 +16,7 @@ export interface PolarChartAxis {
   key: string;
   label: string;
   max?: number;
+  unit?: 'percent' | 'count';
 }
 
 export interface PolarChartSeries {
@@ -142,6 +143,7 @@ export class PolarChartComponent implements AfterViewInit, OnChanges, OnDestroy 
     const centerX = width / 2;
     const centerY = margin.top + innerHeight / 2;
     const levelCount = Math.max(1, Math.floor(this.levels));
+    const percentageScale = axes.some(axis => axis.unit === 'percent');
 
     const textColor = this.isDarkTheme ? '#f8fafc' : '#1f2937';
     const mutedTextColor = this.isDarkTheme ? '#cbd5e1' : '#64748b';
@@ -196,7 +198,7 @@ export class PolarChartComponent implements AfterViewInit, OnChanges, OnDestroy 
         .attr('y', -levelRadius + 4)
         .attr('class', 'polar-chart-level-label')
         .style('fill', mutedTextColor)
-        .text(`${Math.round((this.maxValue * level) / levelCount)}`);
+        .text(Math.round((this.maxValue * level) / levelCount) + (percentageScale ? '%' : ''));
     }
 
     axes.forEach((axis, index) => {
@@ -254,7 +256,7 @@ export class PolarChartComponent implements AfterViewInit, OnChanges, OnDestroy 
         .attr('class', 'polar-chart-area')
         .attr('d', line)
         .attr('fill', color)
-        .attr('fill-opacity', series.length === 1 ? 0.28 : 0.2)
+        .attr('fill-opacity', series.length > 2 ? 0.1 : series.length === 2 ? 0.2 : 0.28)
         .attr('stroke', color)
         .attr('stroke-width', 2.5);
 
@@ -290,12 +292,9 @@ export class PolarChartComponent implements AfterViewInit, OnChanges, OnDestroy 
   private showTooltip(event: MouseEvent, seriesName: string, point: PolarPoint): void {
     if (!this.tooltip) return;
 
-    this.tooltip
-      .style('opacity', '1')
-      .html(`
-        <div class="tooltip-title">${seriesName}</div>
-        <div>${point.axis.label}: ${this.formatValue(point.value)}</div>
-      `);
+    this.tooltip.style('opacity', '1').text('');
+    this.tooltip.append('div').attr('class', 'tooltip-title').text(seriesName);
+    this.tooltip.append('div').text(point.axis.label + ': ' + this.formatValue(point.value, point.axis.unit));
     this.moveTooltip(event);
   }
 
@@ -311,8 +310,10 @@ export class PolarChartComponent implements AfterViewInit, OnChanges, OnDestroy 
     this.tooltip?.style('opacity', '0');
   }
 
-  private formatValue(value: number): string {
+  private formatValue(value: number, unit?: PolarChartAxis['unit']): string {
     if (!Number.isFinite(value)) return '0';
+    if (unit === 'percent') return value.toLocaleString(undefined, { maximumFractionDigits: 2 }) + '%';
+    if (unit === 'count') return value.toLocaleString(undefined, { maximumFractionDigits: 0 });
     return Math.abs(value) >= 10 ? value.toLocaleString(undefined, { maximumFractionDigits: 0 }) : value.toFixed(1);
   }
 }

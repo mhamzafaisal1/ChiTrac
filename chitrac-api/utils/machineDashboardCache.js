@@ -181,15 +181,17 @@ async function buildMachineSummaryRows(db, logger, config, records, activeShifts
   const shiftElapsedCache = new Map();
   const machineSerials = records.map((r) => Number(r.machineSerial)).filter(Number.isFinite);
   const faultTimeBySerial = await getMachineFaultTimeBySerial(db, config, machineSerials, requestStart, requestEnd, options);
-  const faultSummariesBySerial = await getMachineFaultSummariesBySerial(db, config, machineSerials, requestStart, requestEnd, options);
-  const downtimeSummariesBySerial = await getMachineDowntimeSummariesBySerial(db, config, machineSerials, requestStart, requestEnd, options);
+  const faultSummariesBySerial = options.comparisonOnly ? new Map() :
+    await getMachineFaultSummariesBySerial(db, config, machineSerials, requestStart, requestEnd, options);
+  const downtimeSummariesBySerial = options.comparisonOnly ? new Map() :
+    await getMachineDowntimeSummariesBySerial(db, config, machineSerials, requestStart, requestEnd, options);
   const configuredMachines = Array.isArray(options.configuredMachines)
     ? options.configuredMachines
-    : await loadConfiguredMachines(db, config).catch(() => []);
+    : options.comparisonOnly ? [] : await loadConfiguredMachines(db, config).catch(() => []);
   const stationCountBySerial = options.stationCountBySerial instanceof Map
     ? options.stationCountBySerial
     : buildStationCountBySerial(configuredMachines);
-  const tickers = machineSerials.length
+  const tickers = !options.comparisonOnly && machineSerials.length
     ? await db
         .collection(config.stateTickerCollectionName)
         .find({ "machine.id": { $in: machineSerials } })
