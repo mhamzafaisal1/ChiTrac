@@ -202,14 +202,16 @@ This document maps all `/api/alpha/*` routes to their usage in the ChiTrac Angul
 
 These routes are used for managing configuration data (machines, items, operators) and are mounted at `/api` (not `/api/alpha`).
 
+Configuration uses the General token grant. See the [configuration route reference](api.md#configuration-overview) for current methods and ID formats.
+
 ### Machine Configuration (`configuration.service.ts`)
 
 **Machine Config Routes:**
-- `GET /api/machines/config` - Get all machine configurations
-- `GET /api/machines/config/xml` - Get machine configurations as XML
-- `POST /api/machines/config` - Create new machine configuration
-- `PUT /api/machines/config/:id` - Update machine configuration
-- `DELETE /api/machines/config/:id` - Delete machine configuration
+- `GET /api/machine/config` - Get all machine configurations
+- `GET /api/machine/config/xml` - Get machine configurations as XML
+- `POST /api/machine/config` - Create new machine configuration
+- `PUT /api/machine/config/:id` - Update machine configuration
+- `DELETE /api/machine/config/:id` - Delete machine configuration
 
 **Backend Files:**
 - `controllers/machine/index.js`

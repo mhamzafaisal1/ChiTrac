@@ -2747,8 +2747,21 @@ Aggregated fault statistics by code and name (only present when <code>include</c
 </code></pre>
 <p data-line="907" class="code-line" dir="auto"><strong>Response:</strong> <code>{ context: { start, end }, details: [{ machineSerial, machineName, code, name, count, totalDurationSeconds, formatted: { hours, minutes, seconds } }] }</code></p>
 <hr data-line="909" class="code-line" dir="auto">
-<h2 data-line="911" class="code-line" dir="auto" id="item-1" tabindex="-1">Item</h2>
 <p data-line="913" class="code-line" dir="auto"><a id="apiitemconfig"></a></p>
+    <section aria-labelledby="configuration-overview">
+      <h2 id="configuration-overview">Configuration routes</h2>
+      <p>With authentication enabled, use an authenticated ChiTrac session or a permanent API token with the General controller grant for these configuration URLs. A Milnor-only token covers /api/milnor routes, including the operator ID suggestion, and receives 403 on these General configuration URLs. Missing or invalid credentials return 401.</p>
+      <p>Machine, item and operator writes accept an existing MongoDB <code>_id</code> or a numeric <code>id</code> in the URL. Use the <code>_id</code> from the list to address a specific record. This is separate from the numeric machine or operator ID used in analytics.</p>
+      <table><thead><tr><th>Configuration</th><th>GET JSON</th><th>Other methods and options</th></tr></thead><tbody>
+        <tr><td>Machines</td><td><code>/api/machine/config</code></td><td>POST collection URL; PUT or DELETE with /:id. GET /xml for XML.</td></tr>
+        <tr><td>Items</td><td><code>/api/item/config</code></td><td>POST collection URL; PUT or DELETE with /:id. GET /xml for XML. GET /api/item/new-id suggests an id. Send multipart form data with photoFile to upload a photo.</td></tr>
+        <tr><td>Operators</td><td><code>/api/operator/config</code></td><td>POST collection URL; PUT or DELETE with /:id. GET /xml for XML. Pass filterTestOperators=true on the JSON list to exclude IDs above 500000.</td></tr>
+        <tr><td>Status and alarms</td><td><code>/api/status/config and /api/alarm/config</code></td><td>GET /xml for XML. PUT or DELETE with /:id. The legacy /api/fault/config and /api/faults/config routes use alarm records.</td></tr>
+        <tr><td>Shifts</td><td><code>/api/alpha/shifts and /api/alpha/maintenance-shifts</code></td><td>POST collection URL; PUT or DELETE using the MongoDB /:id.</td></tr>
+      </tbody></table>
+    </section>
+
+<h2 data-line="911" class="code-line" dir="auto" id="item-1" tabindex="-1">Item</h2>
 <h3 data-line="915" class="code-line" dir="auto" id="apiitemconfig" tabindex="-1">/api/item/config</h3>
 <p data-line="917" class="code-line" dir="auto">CRUD-style configuration for <strong>items</strong> stored in MongoDB (<code>config-item</code> collection). JSON routes use the shared configuration service; <strong>POST</strong> and <strong>PUT</strong> run through <strong><code>itemValidator</code></strong>.</p>
 <table data-line="919" class="code-line" dir="auto">
@@ -2764,32 +2777,32 @@ Aggregated fault statistics by code and name (only present when <code>include</c
 <tr data-line="921" class="code-line" dir="auto">
 <td>GET</td>
 <td><code>/api/item/config</code></td>
-<td>None</td>
+<td>General</td>
 <td>Returns all item documents as a JSON array.</td>
 </tr>
 <tr data-line="922" class="code-line" dir="auto">
 <td>GET</td>
 <td><code>/api/item/config/xml</code></td>
-<td>None</td>
-<td>Same data as <strong>XML</strong> (<code>item</code> root).</td>
+<td>General</td>
+<td>A projected list as <strong>XML</strong> (<code>item</code> root).</td>
 </tr>
 <tr data-line="923" class="code-line" dir="auto">
 <td>POST</td>
 <td><code>/api/item/config</code></td>
-<td>None</td>
+<td>General</td>
 <td>Create an item (validator).</td>
 </tr>
 <tr data-line="924" class="code-line" dir="auto">
 <td>PUT</td>
 <td><code>/api/item/config/:id</code></td>
-<td>None</td>
-<td>Update by MongoDB <code>_id</code> (validator).</td>
+<td>General</td>
+<td>Update by MongoDB <code>_id</code> or numeric <code>id</code> (validator).</td>
 </tr>
 <tr data-line="925" class="code-line" dir="auto">
 <td>DELETE</td>
 <td><code>/api/item/config/:id</code></td>
-<td>None</td>
-<td>Delete by MongoDB <code>_id</code>.</td>
+<td>General</td>
+<td>Delete by MongoDB <code>_id</code> or numeric <code>id</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -2799,12 +2812,10 @@ Aggregated fault statistics by code and name (only present when <code>include</c
   {
     "_id": "507f1f77bcf86cd799439011",
     "active": true,
-    "number": 1,
+    "id": 1,
     "name": "Incontinent Pad",
     "standard": 720,
-    "area": 1,
-    "department": "Towels",
-    "weight": null
+    "groups": { "area": "Finishing", "department": "Towels" }
   }
 ]
 </code></pre>
@@ -2920,32 +2931,32 @@ DELETE /api/item/config/507f1f77bcf86cd799439011
 <tr data-line="1066" class="code-line" dir="auto">
 <td>GET</td>
 <td><code>/api/machine/config</code></td>
-<td>None</td>
+<td>General</td>
 <td>Returns all machine documents as a JSON array.</td>
 </tr>
 <tr data-line="1067" class="code-line" dir="auto">
 <td>GET</td>
 <td><code>/api/machine/config/xml</code></td>
-<td>None</td>
-<td>Same data as <strong>XML</strong> (<code>machine</code> root).</td>
+<td>General</td>
+<td>A projected list as <strong>XML</strong> (<code>machine</code> root).</td>
 </tr>
 <tr data-line="1068" class="code-line" dir="auto">
 <td>POST</td>
 <td><code>/api/machine/config</code></td>
-<td>None</td>
+<td>General</td>
 <td>Create machine (validator).</td>
 </tr>
 <tr data-line="1069" class="code-line" dir="auto">
 <td>PUT</td>
 <td><code>/api/machine/config/:id</code></td>
-<td>None</td>
-<td>Update by MongoDB <code>_id</code> (validator).</td>
+<td>General</td>
+<td>Update by MongoDB <code>_id</code> or numeric <code>id</code> (validator).</td>
 </tr>
 <tr data-line="1070" class="code-line" dir="auto">
 <td>DELETE</td>
 <td><code>/api/machine/config/:id</code></td>
-<td>None</td>
-<td>Delete by MongoDB <code>_id</code>.</td>
+<td>General</td>
+<td>Delete by MongoDB <code>_id</code> or numeric <code>id</code>.</td>
 </tr>
 </tbody>
 </table>
@@ -2954,10 +2965,11 @@ DELETE /api/item/config/507f1f77bcf86cd799439011
   {
     "_id": "507f1f77bcf86cd799439011",
     "active": true,
-    "serial": 63520,
+    "id": 63520,
     "name": "Flipper 1",
-    "ipAddress": "192.168.0.31",
-    "lanes": 1
+    "ipAddress": { "firstOctet": 192, "secondOctet": 168, "thirdOctet": 0, "fourthOctet": 31 },
+    "lanes": [1],
+    "stations": [1]
   }
 ]
 </code></pre>
@@ -3359,7 +3371,7 @@ GET /api/machine/analytics/machine-dashboard-daily-cached?serial=67808
 <h2 data-line="1487" class="code-line" dir="auto" id="operator-1" tabindex="-1">Operator</h2>
 <p data-line="1489" class="code-line" dir="auto"><a id="apioperatorconfig"></a></p>
 <h3 data-line="1491" class="code-line" dir="auto" id="apioperatorconfig" tabindex="-1">/api/operator/config</h3>
-<p data-line="1493" class="code-line" dir="auto">Configuration for <strong>operators</strong> stored in MongoDB (<code>config-operator</code> collection). <strong>GET</strong> routes do not currently enforce authentication. <strong>POST</strong>, <strong>PUT</strong>, and <strong>DELETE</strong> require a valid <strong>JWT</strong> (<code>Authorization: Bearer token</code>, or <code>token</code> in query/body) unless <strong><code>enableApiTokenCheck</code></strong> is disabled in server config.</p>
+<p data-line="1493" class="code-line" dir="auto">Configuration for <strong>operators</strong> stored in MongoDB (<code>config-operator</code> collection). All methods require authentication when token checks are enabled.</p>
 <table data-line="1495" class="code-line" dir="auto">
 <thead data-line="1495" class="code-line" dir="auto">
 <tr data-line="1495" class="code-line" dir="auto">
@@ -3373,31 +3385,31 @@ GET /api/machine/analytics/machine-dashboard-daily-cached?serial=67808
 <tr data-line="1497" class="code-line" dir="auto">
 <td>GET</td>
 <td><code>/api/operator/config</code></td>
-<td>None</td>
-<td>All operators as a JSON array. Optional query <strong><code>filterTestOperators=true</code></strong> excludes codes <strong>&gt; 500000</strong>.</td>
+<td>General</td>
+<td>All operators as a JSON array. Optional query <strong><code>filterTestOperators=true</code></strong> excludes IDs <strong>&gt; 500000</strong>.</td>
 </tr>
 <tr data-line="1498" class="code-line" dir="auto">
 <td>GET</td>
 <td><code>/api/operator/config/xml</code></td>
-<td>None</td>
+<td>General</td>
 <td>Operators as <strong>XML</strong> (<code>operator</code> root; simplified name fields).</td>
 </tr>
 <tr data-line="1499" class="code-line" dir="auto">
 <td>POST</td>
 <td><code>/api/operator/config</code></td>
-<td>JWT</td>
-<td>Create operator (unique <strong><code>code</code></strong>).</td>
+<td>General</td>
+<td>Create operator (unique <strong><code>id</code></strong>).</td>
 </tr>
 <tr data-line="1500" class="code-line" dir="auto">
 <td>PUT</td>
 <td><code>/api/operator/config/:id</code></td>
-<td>JWT</td>
-<td>Update by MongoDB <code>_id</code>.</td>
+<td>General</td>
+<td>Update by MongoDB <code>_id</code> or numeric <code>id</code>.</td>
 </tr>
 <tr data-line="1501" class="code-line" dir="auto">
 <td>DELETE</td>
 <td><code>/api/operator/config/:id</code></td>
-<td>JWT</td>
+<td>General</td>
 <td>Delete by id.</td>
 </tr>
 </tbody>
@@ -3417,7 +3429,7 @@ GET /api/machine/analytics/machine-dashboard-daily-cached?serial=67808
 <td>filterTestOperators</td>
 <td>boolean string</td>
 <td>No</td>
-<td>If <strong><code>true</code></strong>, only operators with <strong><code>code</code> ≤ 500000</strong> are returned.</td>
+<td>If <strong><code>true</code></strong>, only operators with <strong><code>id</code> ≤ 500000</strong> are returned.</td>
 </tr>
 </tbody>
 </table>
@@ -3426,7 +3438,7 @@ GET /api/machine/analytics/machine-dashboard-daily-cached?serial=67808
   {
     "_id": "507f1f77bcf86cd799439011",
     "active": true,
-    "code": 117811,
+    "id": 117811,
     "name": {
       "first": "Brian",
       "surname": "Iguchi"
@@ -3443,7 +3455,7 @@ PUT /api/operator/config/507f1f77bcf86cd799439011
 DELETE /api/operator/config/507f1f77bcf86cd799439011
 </code></pre>
 <p data-line="1531" class="code-line" dir="auto"><strong>Error Responses:</strong></p>
-<p data-line="1533" class="code-line" dir="auto"><strong>401 Unauthorized</strong> — missing or invalid JWT (mutating routes when token check is enabled)</p>
+<p data-line="1533" class="code-line" dir="auto"><strong>401 Unauthorized</strong> — missing or invalid credentials when token checks are enabled</p>
 <p data-line="1535" class="code-line" dir="auto"><strong>500 Internal Server Error</strong></p>
 <pre><code data-line="1536" class="code-line language-json" dir="auto"><span class="hljs-punctuation">{</span>
   <span class="hljs-attr">"error"</span><span class="hljs-punctuation">:</span> <span class="hljs-string">"Failed to fetch operators configuration"</span>
@@ -3459,7 +3471,7 @@ DELETE /api/operator/config/507f1f77bcf86cd799439011
 <hr data-line="1554" class="code-line" dir="auto">
 <p data-line="1556" class="code-line" dir="auto"><a id="apioperatornew-id"></a></p>
 <h3 data-line="1558" class="code-line" dir="auto" id="apioperatornew-id" tabindex="-1">/api/operator/new-id</h3>
-<p data-line="1560" class="code-line" dir="auto">Returns the <strong>next suggested</strong> operator <strong><code>code</code></strong>: max existing code under <strong>600000</strong> plus one, or <strong>100000</strong> if none.</p>
+<p data-line="1560" class="code-line" dir="auto">Returns the <strong>next suggested</strong> operator <strong><code>id</code></strong>: highest eligible existing numeric ID or legacy code under <strong>600000</strong> plus one, or <strong>100000</strong> if none.</p>
 <p data-line="1562" class="code-line" dir="auto"><strong>Method:</strong> GET<br>
 <strong>Auth:</strong> Required<br>
 <strong>Idempotent:</strong> Yes</p>

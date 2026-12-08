@@ -1,3 +1,4 @@
+const registerMilnorGet = require("../shared/registerMilnorGet");
 const { isRunning, isPaused, isFault } = require("../../utils/machineStatus");
 const { normalizeMachine, sessionMachineQuery, sessionIdentityQuery } = require('../../utils/sessionIdentity');
 /*** alpha API controller */
@@ -452,7 +453,7 @@ function constructor(server, routers = {}) {
     });
   });
 
-  router.get(["/machineOverview", "/sample/machineOverview"], async (req, res, next) => {
+  registerMilnorGet(router, routers.milnorAliases, ["/machineOverview", "/sample/machineOverview"], "/alpha/sample/machineOverview", async (req, res, next) => {
     try {
       const serialParam =
         typeof req.query.serial !== "undefined"

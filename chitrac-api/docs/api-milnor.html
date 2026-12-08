@@ -162,7 +162,128 @@
     </p>
     <pre><code>X-API-Key: &lt;token&gt;</code></pre>
 
-    <h2>Routes</h2>
+    <section aria-labelledby="milnor-compatibility">
+      <h2 id="milnor-compatibility">Milnor integration migration</h2>
+      <p>Enable the Milnor integration (<code>MILNOR=true</code>) and use a permanent token with the <code>milnor</code> controller grant. Missing or invalid credentials return 401. A valid token without the Milnor grant returns 403.</p>
+      <p>Time-window routes accept ISO 8601 <code>start</code>/<code>end</code> (also <code>startTime</code>/<code>endTime</code>) or a supported <code>timeframe</code>, such as <code>today</code> or <code>yesterday</code>. Dates without a zone use America/Chicago. Send a shift document’s MongoDB <code>_id</code> as <code>shiftId</code> on the routes that list it. An invalid shift ID returns 400, and a well-formed ID for an unknown shift returns 404. <code>serial</code> is also accepted as <code>machineSerial</code> on time-window routes that list it.</p>
+      <table><thead><tr><th>Previous GET URL</th><th>Milnor GET URL</th><th>Query and response</th></tr></thead><tbody>
+        <tr><td><code>/api/operator/new-id</code></td><td><code>/api/milnor/operator/new-id</code></td><td>None {"id":100000}. This suggests an ID and does not reserve it. Uses an existing id or legacy code below 600000, then adds one. The initial suggestion is 100000.</td></tr>
+        <tr><td><code>/api/machine/analytics/machines-summary-daily-cached</code></td><td><code>/api/milnor/machine/analytics/machines-summary-daily-cached</code></td><td>Time window; optional serial and shiftId. JSON array of machine summaries with machine, currentStatus, metrics and timeRange. <a href="/docs/api#apimachineanalyticsmachines-summary-daily-cached">Field reference</a>.</td></tr>
+        <tr><td><code>/api/alpha/sample/machineOverview</code></td><td><code>/api/milnor/alpha/sample/machineOverview</code></td><td>serial (integer). Send it to identify the machine. JSON object with machineInfo, status, timeOnTask and onTime (seconds), totalCount, operators, items and fault when present. Uses today’s plant data. <a href="/docs/api#apialphamachineoverview">Field reference</a>.</td></tr>
+        <tr><td><code>/api/alpha/analytics/daily-dashboard/full</code></td><td><code>/api/milnor/alpha/analytics/daily-dashboard/full</code></td><td>Time window. Use start and end or timeframe=today. Combined daily dashboard object. See the full response below.</td></tr>
+        <tr><td><code>/api/dashboard/analytics/daily/machine-oee</code></td><td><code>/api/milnor/dashboard/analytics/daily/machine-oee</code></td><td>None. Uses the start of the current plant day through now. { timeRange, machineOee } <a href="/docs/api#apidashboardanalyticsdailymachine-oee">Field reference</a>.</td></tr>
+        <tr><td><code>/api/dashboard/analytics/daily/count-totals-cache</code></td><td><code>/api/milnor/dashboard/analytics/daily/count-totals-cache</code></td><td>None. Ends at the current time. { timeRange: { end }, dailyCounts }; each dailyCounts entry has date and count. <a href="/docs/api#apidashboardanalyticsdailycount-totals-cache">Field reference</a>.</td></tr>
+        <tr><td><code>/api/dashboard/analytics/daily/top-operators-cache</code></td><td><code>/api/milnor/dashboard/analytics/daily/top-operators-cache</code></td><td>None. Uses the start of the current plant day through now. { timeRange, topOperators } <a href="/docs/api#apidashboardanalyticsdailytop-operators-cache">Field reference</a>.</td></tr>
+        <tr><td><code>/api/reports/analytics/operator-item-sessions-summary-cache</code></td><td><code>/api/milnor/reports/analytics/operator-item-sessions-summary-cache</code></td><td>Time window; optional operatorId and shiftId. { timeRange, results }; each result groups an operator’s item and machine totals. <a href="/docs/api#apireportsanalyticsoperator-item-sessions-summary-cache">Field reference</a>.</td></tr>
+        <tr><td><code>/api/reports/analytics/item-sessions-summary-daily-cache</code></td><td><code>/api/milnor/reports/analytics/item-sessions-summary-daily-cache</code></td><td>Time window; optional serial and shiftId. JSON array of item summaries. <a href="/docs/api#apireportsanalyticsitem-sessions-summary-daily-cache">Field reference</a>.</td></tr>
+        <tr><td><code>/api/reports/analytics/machine-report-cache</code></td><td><code>/api/milnor/reports/analytics/machine-report-cache</code></td><td>Time window; optional serial and shiftId. { timeRange, results }; results contain machine report rows. <a href="/docs/api#apireportsanalyticsmachine-report-cache">Field reference</a>.</td></tr>
+        <tr><td><code>/api/fault/analytics/fault-report-summary</code></td><td><code>/api/milnor/fault/analytics/fault-report-summary</code></td><td>Time window; optional shiftId. { context: { start, end }, summaries } <a href="/docs/api#apifaultanalyticsfault-report-summary">Field reference</a>.</td></tr>
+        <tr><td><code>/api/fault/analytics/fault-report-detailed</code></td><td><code>/api/milnor/fault/analytics/fault-report-detailed</code></td><td>Time window; optional shiftId. { context: { start, end }, details } <a href="/docs/api#apifaultanalyticsfault-report-detailed">Field reference</a>.</td></tr>
+      </tbody></table>
+      <h3>Example requests</h3>
+      <p>Send <code>Authorization: Bearer &lt;token&gt;</code> or <code>X-API-Key: &lt;token&gt;</code> with each request.</p>
+      <pre><code>GET /api/milnor/operator/new-id
+GET /api/milnor/machine/analytics/machines-summary-daily-cached?start=2026-12-01T06:00:00Z&amp;end=2026-12-02T06:00:00Z&amp;serial=90003
+GET /api/milnor/alpha/sample/machineOverview?serial=90003
+GET /api/milnor/alpha/analytics/daily-dashboard/full?start=2026-12-01T06:00:00Z&amp;end=2026-12-02T06:00:00Z
+GET /api/milnor/dashboard/analytics/daily/machine-oee
+GET /api/milnor/dashboard/analytics/daily/count-totals-cache
+GET /api/milnor/dashboard/analytics/daily/top-operators-cache
+GET /api/milnor/reports/analytics/operator-item-sessions-summary-cache?start=2026-12-01T06:00:00Z&amp;end=2026-12-02T06:00:00Z&amp;operatorId=100000
+GET /api/milnor/reports/analytics/item-sessions-summary-daily-cache?start=2026-12-01T06:00:00Z&amp;end=2026-12-02T06:00:00Z
+GET /api/milnor/reports/analytics/machine-report-cache?start=2026-12-01T06:00:00Z&amp;end=2026-12-02T06:00:00Z&amp;serial=90003
+GET /api/milnor/fault/analytics/fault-report-summary?start=2026-12-01T06:00:00Z&amp;end=2026-12-02T06:00:00Z
+GET /api/milnor/fault/analytics/fault-report-detailed?start=2026-12-01T06:00:00Z&amp;end=2026-12-02T06:00:00Z</code></pre>
+      <h3>Combined daily dashboard response</h3>
+      <p><code>GET /api/milnor/alpha/analytics/daily-dashboard/full</code> returns all six datasets. Durations in <code>timeRange.total</code> and the top-operator runtime display use <code>HH:mm:ss</code>. Machine state durations and top-operator runtime totals are milliseconds. Efficiency, availability, throughput and OEE are percentages.</p>
+      <p><code>itemHourlyStack.data.hours</code> contains UTC timestamps for hour buckets. The legacy key <code>itemHourlyStack.data.operators</code> contains counts indexed by item name, aligned with those timestamps. <code>plantwideMetrics.hour</code> is the plant-local hour. <code>dailyCounts</code> is a rolling 28-day count series ending at the requested end time.</p>
+      <p>Invalid or missing time windows return 400 with an <code>error</code> message. A reporting failure returns 500 with <code>{ "error": "Failed to fetch full daily dashboard data" }</code>.</p>
+      <pre><code>{
+  "timeRange": {
+    "start": "2026-12-01T12:00:00.000Z",
+    "end": "2026-12-01T14:00:00.000Z",
+    "total": "02:00:00"
+  },
+  "machineOee": [
+    {
+      "serial": 90003,
+      "name": "Folder 1",
+      "oee": 82.5
+    }
+  ],
+  "machineStatus": [
+    {
+      "serial": 90003,
+      "name": "Folder 1",
+      "runningMs": 6120000,
+      "pausedMs": 840000,
+      "faultedMs": 240000
+    }
+  ],
+  "itemHourlyStack": {
+    "title": "Item Counts by Hour (All Machines)",
+    "data": {
+      "hours": [
+        "2026-12-01T12:00:00.000Z"
+      ],
+      "operators": {
+        "Pool Towel": [
+          410
+        ]
+      }
+    }
+  },
+  "topOperators": [
+    {
+      "id": 100000,
+      "name": "Example Operator",
+      "efficiency": 95,
+      "metrics": {
+        "runtime": {
+          "total": 3600000,
+          "formatted": "01:00:00"
+        },
+        "output": {
+          "totalCount": 412,
+          "validCount": 410,
+          "misfeedCount": 2
+        }
+      }
+    }
+  ],
+  "plantwideMetrics": [
+    {
+      "hour": 6,
+      "availability": 85,
+      "efficiency": 95,
+      "throughput": 99.51,
+      "oee": 80.35
+    }
+  ],
+  "dailyCounts": [
+    {
+      "date": "2026-12-01",
+      "count": 410
+    }
+  ]
+}</code></pre>
+    </section>
+    <section aria-labelledby="configuration-overview">
+      <h2 id="configuration-overview">Configuration routes</h2>
+      <p>With authentication enabled, use an authenticated ChiTrac session or a permanent API token with the General controller grant for these configuration URLs. A Milnor-only token covers /api/milnor routes, including the operator ID suggestion, and receives 403 on these General configuration URLs. Missing or invalid credentials return 401.</p>
+      <p>Machine, item and operator writes accept an existing MongoDB <code>_id</code> or a numeric <code>id</code> in the URL. Use the <code>_id</code> from the list to address a specific record. This is separate from the numeric machine or operator ID used in analytics.</p>
+      <table><thead><tr><th>Configuration</th><th>GET JSON</th><th>Other methods and options</th></tr></thead><tbody>
+        <tr><td>Machines</td><td><code>/api/machine/config</code></td><td>POST collection URL; PUT or DELETE with /:id. GET /xml for XML.</td></tr>
+        <tr><td>Items</td><td><code>/api/item/config</code></td><td>POST collection URL; PUT or DELETE with /:id. GET /xml for XML. GET /api/item/new-id suggests an id. Send multipart form data with photoFile to upload a photo.</td></tr>
+        <tr><td>Operators</td><td><code>/api/operator/config</code></td><td>POST collection URL; PUT or DELETE with /:id. GET /xml for XML. Pass filterTestOperators=true on the JSON list to exclude IDs above 500000.</td></tr>
+        <tr><td>Status and alarms</td><td><code>/api/status/config and /api/alarm/config</code></td><td>GET /xml for XML. PUT or DELETE with /:id. The legacy /api/fault/config and /api/faults/config routes use alarm records.</td></tr>
+        <tr><td>Shifts</td><td><code>/api/alpha/shifts and /api/alpha/maintenance-shifts</code></td><td>POST collection URL; PUT or DELETE using the MongoDB /:id.</td></tr>
+      </tbody></table>
+    </section>
+
+    <p>See the <a href="/docs/api#configuration-overview">general configuration reference</a> for write requests and current response fields.</p>
+
+    <h2>Existing Milnor overview and detail routes</h2>
 
     <h3>GET /api/milnor/status</h3>
     <p>Returns a simple health/status payload for the Milnor API.</p>

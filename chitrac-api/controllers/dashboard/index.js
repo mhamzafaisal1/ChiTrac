@@ -1,3 +1,4 @@
+const registerMilnorGet = require("../shared/registerMilnorGet");
 const { isRunning } = require("../../utils/machineStatus");
 // Dashboard routes. The following 6 routes are for daily-dashboard (6 charts):
 //   GET /analytics/daily/machine-status-cache
@@ -254,7 +255,7 @@ async function buildUnusedStationsSummary(db) {
   };
 }
 
-module.exports = function (server) {
+module.exports = function (server, milnorAliases) {
   const router = express.Router();
   const db = server.db;
   const logger = server.logger;
@@ -500,7 +501,7 @@ module.exports = function (server) {
     }
   });
 
-  router.get("/analytics/daily/machine-oee", async (req, res) => {
+  registerMilnorGet(router, milnorAliases, "/analytics/daily/machine-oee", "/dashboard/analytics/daily/machine-oee", async (req, res) => {
     try {
       const now = DateTime.now().setZone(SYSTEM_TIMEZONE);
       const dayStart = now.startOf("day").toJSDate();
@@ -539,7 +540,7 @@ module.exports = function (server) {
     }
   });
 
-  router.get("/analytics/daily/count-totals-cache", async (req, res) => {
+  registerMilnorGet(router, milnorAliases, "/analytics/daily/count-totals-cache", "/dashboard/analytics/daily/count-totals-cache", async (req, res) => {
     try {
       const now = DateTime.now().setZone(SYSTEM_TIMEZONE);
       const dayEnd = now.toJSDate();
@@ -554,7 +555,7 @@ module.exports = function (server) {
     }
   });
 
-  router.get("/analytics/daily/top-operators-cache", async (req, res) => {
+  registerMilnorGet(router, milnorAliases, "/analytics/daily/top-operators-cache", "/dashboard/analytics/daily/top-operators-cache", async (req, res) => {
     try {
       const now = DateTime.now().setZone(SYSTEM_TIMEZONE);
       const dayStart = now.startOf("day").toJSDate();

@@ -908,6 +908,25 @@ GET /api/fault/analytics/fault-report-detailed?start=2025-05-01T00:00:00.000Z&en
 
 ---
 
+<a id="configuration-overview"></a>
+
+## Configuration routes
+
+With authentication enabled, use an authenticated ChiTrac session or a permanent API token with the General controller grant for these configuration URLs. A Milnor-only token covers /api/milnor routes, including the operator ID suggestion, and receives 403 on these General configuration URLs. Missing or invalid credentials return 401.
+
+The current configuration documents use numeric `id` values for machines, items and operators. The JSON `_id` is the MongoDB document identifier. Machine, item and operator update/delete routes accept an existing MongoDB `_id` or a numeric `id`. Use the `_id` returned by GET when updating a specific record. Shift and maintenance-shift update/delete routes use the MongoDB `_id`.
+
+| Configuration | JSON and XML reads | Writes and ID helpers |
+| --- | --- | --- |
+| Machines | `GET /api/machine/config`, `GET /api/machine/config/xml` | `POST /api/machine/config`, `PUT /api/machine/config/:id`, `DELETE /api/machine/config/:id` |
+| Items | `GET /api/item/config`, `GET /api/item/config/xml` | `GET /api/item/new-id`, `POST /api/item/config`, `PUT /api/item/config/:id`, `DELETE /api/item/config/:id` |
+| Operators | `GET /api/operator/config`, `GET /api/operator/config/xml` | `GET /api/operator/new-id`, `POST /api/operator/config`, `PUT /api/operator/config/:id`, `DELETE /api/operator/config/:id` |
+| Status and alarm | `GET /api/status/config`, `GET /api/alarm/config`; append `/xml` for XML | `PUT` or `DELETE` with `/:id` appended to either JSON path |
+| Legacy fault | `GET /api/fault/config`, `GET /api/fault/config/xml`; `/api/faults/config` is also accepted | `PUT` and `DELETE` at `/api/fault/config/:id` or `/api/faults/config/:id`. These routes use alarm records. |
+| Shifts | `GET /api/alpha/shifts`, `GET /api/alpha/maintenance-shifts` | `POST` to the list URL, or `PUT` and `DELETE` with the MongoDB `/:id` added. |
+
+Machine and operator writes accept JSON. Item writes accept JSON for ordinary configuration and multipart form data for a photo upload in `photoFile`. The JSON list examples below show the fields returned by the current API. The XML routes have their own field projections.
+
 ## Item
 
 <a id="apiitemconfig"></a>
@@ -918,11 +937,11 @@ CRUD-style configuration for **items** stored in MongoDB (`config-item` collecti
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/api/item/config` | None | Returns all item documents as a JSON array. |
-| GET | `/api/item/config/xml` | None | Same data as **XML** (`item` root). |
-| POST | `/api/item/config` | None | Create an item (validator). |
-| PUT | `/api/item/config/:id` | None | Update by MongoDB `_id` (validator). |
-| DELETE | `/api/item/config/:id` | None | Delete by MongoDB `_id`. |
+| GET | `/api/item/config` | General | Returns all item documents as a JSON array. |
+| GET | `/api/item/config/xml` | General | A projected list as **XML** (`item` root). |
+| POST | `/api/item/config` | General | Create an item (validator). |
+| PUT | `/api/item/config/:id` | General | Update by MongoDB `_id` or numeric `id` (validator). |
+| DELETE | `/api/item/config/:id` | General | Delete by MongoDB `_id` or numeric `id`. |
 
 **Query parameters (GET JSON):** None required.
 
@@ -932,12 +951,10 @@ CRUD-style configuration for **items** stored in MongoDB (`config-item` collecti
   {
     "_id": "507f1f77bcf86cd799439011",
     "active": true,
-    "number": 1,
+    "id": 1,
     "name": "Incontinent Pad",
     "standard": 720,
-    "area": 1,
-    "department": "Towels",
-    "weight": null
+    "groups": { "area": "Finishing", "department": "Towels" }
   }
 ]
 ```
@@ -1063,11 +1080,11 @@ CRUD-style configuration for **machines** stored in MongoDB (`config-machine` co
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/api/machine/config` | None | Returns all machine documents as a JSON array. |
-| GET | `/api/machine/config/xml` | None | Same data as **XML** (`machine` root). |
-| POST | `/api/machine/config` | None | Create a machine (validator). |
-| PUT | `/api/machine/config/:id` | None | Update by MongoDB `_id` (validator). |
-| DELETE | `/api/machine/config/:id` | None | Delete by MongoDB `_id`. |
+| GET | `/api/machine/config` | General | Returns all machine documents as a JSON array. |
+| GET | `/api/machine/config/xml` | General | A projected list as **XML** (`machine` root). |
+| POST | `/api/machine/config` | General | Create a machine (validator). |
+| PUT | `/api/machine/config/:id` | General | Update by MongoDB `_id` or numeric `id` (validator). |
+| DELETE | `/api/machine/config/:id` | General | Delete by MongoDB `_id` or numeric `id`. |
 
 **Data Format (GET JSON):**
 ```json
@@ -1075,10 +1092,11 @@ CRUD-style configuration for **machines** stored in MongoDB (`config-machine` co
   {
     "_id": "507f1f77bcf86cd799439011",
     "active": true,
-    "serial": 63520,
+    "id": 63520,
     "name": "Flipper 1",
-    "ipAddress": "192.168.0.31",
-    "lanes": 1
+    "ipAddress": { "firstOctet": 192, "secondOctet": 168, "thirdOctet": 0, "fourthOctet": 31 },
+    "lanes": [1],
+    "stations": [1]
   }
 ]
 ```
@@ -1490,21 +1508,21 @@ GET /api/machine/status/63520
 
 ### /api/operator/config
 
-Configuration for **operators** stored in MongoDB (`config-operator` collection). **GET** routes do not currently enforce authentication. **POST**, **PUT**, and **DELETE** require a valid **JWT** (`Authorization: Bearer token`, or `token` in query/body) unless **`enableApiTokenCheck`** is disabled in server config.
+Configuration for **operators** stored in MongoDB (`config-operator` collection). All methods require authentication when token checks are enabled.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/api/operator/config` | None | All operators as a JSON array. Optional query **`filterTestOperators=true`** excludes codes **> 500000**. |
-| GET | `/api/operator/config/xml` | None | Operators as **XML** (`operator` root; simplified name fields). |
-| POST | `/api/operator/config` | JWT | Create operator (unique **`code`**). |
-| PUT | `/api/operator/config/:id` | JWT | Update by MongoDB `_id`. |
-| DELETE | `/api/operator/config/:id` | JWT | Delete by id. |
+| GET | `/api/operator/config` | General | All operators as a JSON array. Optional query **`filterTestOperators=true`** excludes IDs **> 500000**. |
+| GET | `/api/operator/config/xml` | General | Operators as **XML** (`operator` root; simplified name fields). |
+| POST | `/api/operator/config` | General | Create operator (unique **`id`**). |
+| PUT | `/api/operator/config/:id` | General | Update by MongoDB `_id` or numeric `id`. |
+| DELETE | `/api/operator/config/:id` | General | Delete by id. |
 
 **Query parameters (GET JSON):**
 
 | Label | Type | Required | Description |
 |-------|------|----------|-------------|
-| filterTestOperators | boolean string | No | If **`true`**, only operators with **`code` ≤ 500000** are returned. |
+| filterTestOperators | boolean string | No | If **`true`**, only operators with **`id` ≤ 500000** are returned. |
 
 **Data Format (GET JSON):**
 ```json
@@ -1512,7 +1530,7 @@ Configuration for **operators** stored in MongoDB (`config-operator` collection)
   {
     "_id": "507f1f77bcf86cd799439011",
     "active": true,
-    "code": 117811,
+    "id": 117811,
     "name": {
       "first": "Brian",
       "surname": "Iguchi"
@@ -1533,7 +1551,7 @@ DELETE /api/operator/config/507f1f77bcf86cd799439011
 
 **Error Responses:**
 
-**401 Unauthorized** — missing or invalid JWT (mutating routes when token check is enabled)
+**401 Unauthorized** — missing or invalid credentials when token checks are enabled
 
 **500 Internal Server Error**
 ```json
@@ -1560,7 +1578,7 @@ Same operator set as **`GET /api/operator/config`**, serialized to **XML**. See 
 
 ### /api/operator/new-id
 
-Returns the **next suggested** operator **`code`**: max existing code under **600000** plus one, or **100000** if none.
+Returns the **next suggested** operator **`id`**: highest eligible existing numeric ID or legacy code under **600000** plus one, or **100000** if none.
 
 **Method:** GET  
 **Auth:** Required  
@@ -1568,7 +1586,7 @@ Returns the **next suggested** operator **`code`**: max existing code under **60
 
 **Data Format:**
 ```json
-{ "code": 100001 }
+{ "id": 100001 }
 ```
 
 **Example Request:**

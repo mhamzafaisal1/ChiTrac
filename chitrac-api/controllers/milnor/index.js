@@ -16,11 +16,13 @@ const {
   buildOperatorEfficiencyFromRecords,
 } = require("../../utils/machineFunctions");
 
-module.exports = function (server) {
-  return constructor(server);
+const createFullDailyDashboard = require('./fullDailyDashboard');
+
+module.exports = function (server, milnorAliases) {
+  return constructor(server, milnorAliases);
 };
 
-function constructor(server) {
+function constructor(server, milnorAliases) {
   const router = express.Router();
   const db = server.db;
   const logger = server.logger;
@@ -684,6 +686,9 @@ function constructor(server) {
       res.status(500).json({ error: "Failed to fetch Milnor operator details" });
     }
   });
+
+  router.get('/alpha/analytics/daily-dashboard/full', createFullDailyDashboard(server));
+  if (milnorAliases) router.use(milnorAliases);
 
   return router;
 }

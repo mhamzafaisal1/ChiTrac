@@ -1174,12 +1174,12 @@ async function buildPlantwideMetricsByHour(db, start, end) {
 
   // hour slots [start,end) using Luxon with SYSTEM_TIMEZONE
   const startDT = DateTime.fromJSDate(wStart, { zone: SYSTEM_TIMEZONE }).startOf("hour");
-  const endDT = DateTime.fromJSDate(wEnd, { zone: SYSTEM_TIMEZONE }).endOf("hour");
+  const endDT = DateTime.fromJSDate(wEnd, { zone: SYSTEM_TIMEZONE });
   const intervals = Interval
     .fromDateTimes(startDT, endDT)
     .splitBy({ hours: 1 })
     .map(iv => ({
-      start: iv.start.toJSDate(),
+      start: new Date(Math.max(iv.start.toMillis(), wStart.getTime())),
       end: iv.end.toJSDate(),
       hourDT: iv.start // Keep Luxon DateTime for timezone-aware hour extraction
     }));

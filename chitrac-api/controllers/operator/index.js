@@ -1,3 +1,4 @@
+const registerMilnorGet = require("../shared/registerMilnorGet");
 const express = require('express');
 const router = express.Router();
 const { createVerifyJwtMiddleware } = require('../../utils/authMiddleware');
@@ -31,9 +32,9 @@ const {
   coalesceItems,
 } = require("../../utils/operatorFunctions");
 
-module.exports = function (server) { return constructor(server); };
+module.exports = function (server, milnorAliases) { return constructor(server, milnorAliases); };
 
-function constructor(server) {
+function constructor(server, milnorAliases) {
   const db = server.db;
   const collection = db.collection(config.operatorCollectionName);
   const xmlParser = server.xmlParser;
@@ -258,7 +259,7 @@ function constructor(server) {
   // Routes
   router.get('/operator/config/xml', getOperatorXML);
   router.get('/operator/config', getOperator);
-  router.get('/operator/new-id', getNewOperatorId);
+  registerMilnorGet(router, milnorAliases, '/operator/new-id', '/operator/new-id', getNewOperatorId);
 
   // Protected routes - require JWT token
   router.post('/operator/config', verifyJwtMiddleware, createOperator);

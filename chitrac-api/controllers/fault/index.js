@@ -1,3 +1,4 @@
+const registerMilnorGet = require("../shared/registerMilnorGet");
 // routes/analytics/fault-history.js
 const express = require("express");
 const config = require("../../modules/config");
@@ -76,7 +77,7 @@ function buildFaultSessionMatch(startDate, endDate) {
   };
 }
 
-module.exports = function faultHistoryRoute(server) {
+module.exports = function faultHistoryRoute(server, milnorAliases) {
   const router = express.Router();
   const db = server.db;
   const logger = server.logger;
@@ -340,7 +341,7 @@ module.exports = function faultHistoryRoute(server) {
    * Uses session-machine collection (fault rows filtered by type).
    * Query params: start, end (required).
    */
-  router.get("/analytics/fault-report-summary", reportShiftMiddleware(db), async (req, res) => {
+  registerMilnorGet(router, milnorAliases, "/analytics/fault-report-summary", "/fault/analytics/fault-report-summary", reportShiftMiddleware(db), async (req, res) => {
     try {
       const { start, end } = parseAndValidateQueryParams(req);
       const startDate = new Date(start);
@@ -469,7 +470,7 @@ module.exports = function faultHistoryRoute(server) {
    * Uses session-machine collection (fault rows filtered by type).
    * Query params: start, end (required).
    */
-  router.get("/analytics/fault-report-detailed", reportShiftMiddleware(db), async (req, res) => {
+  registerMilnorGet(router, milnorAliases, "/analytics/fault-report-detailed", "/fault/analytics/fault-report-detailed", reportShiftMiddleware(db), async (req, res) => {
     try {
       const { start, end } = parseAndValidateQueryParams(req);
       const startDate = new Date(start);

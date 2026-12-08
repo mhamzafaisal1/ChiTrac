@@ -1,3 +1,4 @@
+const registerMilnorGet = require("../shared/registerMilnorGet");
 /*** machines API controller */
 /*** Contributors: RTI II */
 
@@ -96,11 +97,11 @@ function buildTotalsLookupFilter(entityType, dateStr, machineSerials = [], optio
   return filter;
 }
 
-module.exports = function(server) {
-	return constructor(server);
+module.exports = function(server, milnorAliases) {
+	return constructor(server, milnorAliases);
 }
 
-function constructor(server) {
+function constructor(server, milnorAliases) {
 	const db = server.db;
 	const collection = db.collection(config.machineCollectionName);
 	const logger = server.logger;
@@ -1030,7 +1031,8 @@ function constructor(server) {
 
   // GET /api/machine/analytics/machines-summary-daily-cached
   // Returns daily machine summary from totals-daily cache; falls back to real-time if no cache.
-  router.get(
+  registerMilnorGet(router, milnorAliases,
+    "/machine/analytics/machines-summary-daily-cached",
     "/machine/analytics/machines-summary-daily-cached",
     async (req, res) => {
     try {

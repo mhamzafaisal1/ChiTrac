@@ -1,3 +1,4 @@
+const registerMilnorGet = require("../shared/registerMilnorGet");
 const { getItemSummaryForRange } = require('../../utils/itemFunctions');
 const express = require("express");
 const nodemailer = require("nodemailer");
@@ -134,7 +135,7 @@ function getShiftIdCandidates(shiftId) {
   return candidates;
 }
 
-module.exports = function (server) {
+module.exports = function (server, milnorAliases) {
   const router = express.Router();
   const db = server.db;
   const logger = server.logger;
@@ -161,7 +162,7 @@ module.exports = function (server) {
   });
 
   // Cached version of operator-item-sessions-summary using totals-daily collection
-  router.get("/analytics/operator-item-sessions-summary-cache", reportShiftMiddleware(db), async (req, res) => {
+  registerMilnorGet(router, milnorAliases, "/analytics/operator-item-sessions-summary-cache", "/reports/analytics/operator-item-sessions-summary-cache", reportShiftMiddleware(db), async (req, res) => {
     try {
       const { start, end } = parseAndValidateQueryParams(req);
       const operatorId = req.query.operatorId ? parseInt(req.query.operatorId) : null;
@@ -861,7 +862,7 @@ module.exports = function (server) {
   });
 
   // NEW: Simplified cached version using simulator's item entity records (with itemStandard built-in)
-  router.get("/analytics/item-sessions-summary-daily-cache", reportShiftMiddleware(db), async (req, res) => {
+  registerMilnorGet(router, milnorAliases, "/analytics/item-sessions-summary-daily-cache", "/reports/analytics/item-sessions-summary-daily-cache", reportShiftMiddleware(db), async (req, res) => {
     try {
       const { start, end, serial } = parseAndValidateQueryParams(req);
       const items = await getItemSummaryForRange(db, new Date(start), new Date(end), { shiftId: req.query.shiftId, serial });
@@ -873,7 +874,7 @@ module.exports = function (server) {
   });
 
   // Simple machine report using only cache data
-  router.get("/analytics/machine-report-cache", async (req, res) => {
+  registerMilnorGet(router, milnorAliases, "/analytics/machine-report-cache", "/reports/analytics/machine-report-cache", async (req, res) => {
     try {
       const { start, end, serial } = parseAndValidateQueryParams(req);
       const activeShifts = await loadActiveShifts(db).catch(() => []);

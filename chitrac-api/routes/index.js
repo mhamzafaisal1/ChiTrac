@@ -13,12 +13,13 @@ function init(app, server) {
     const spindleEnabled = process.env.SPINDLE === 'true';
     const milnorEnabled = process.env.MILNOR === 'true';
     const softrolEnabled = process.env.SOFTROL === 'true';
-    const machineRoutes = require('../controllers/machine')(server);
+    const milnorAliases = milnorEnabled ? express.Router() : undefined;
+    const machineRoutes = require('../controllers/machine')(server, milnorAliases);
     const itemRoutes = require('../controllers/item')(server);
-    const operatorRoutes = require('../controllers/operator')(server);
+    const operatorRoutes = require('../controllers/operator')(server, milnorAliases);
     const statusRoutes = require('../controllers/status')(server);
     const softrolRoutes = require('../controllers/softrol')(server);
-    const milnorRoutes = require('../controllers/milnor')(server);
+    const milnorRoutes = require('../controllers/milnor')(server, milnorAliases);
     const spindleRoutes = require('../controllers/spindle')(server);
     const bikoRoutes = require('../controllers/biko')(server);
     const authRoutes = require('../controllers/auth')(server);
@@ -28,14 +29,14 @@ function init(app, server) {
     const historyRoutes = require('../controllers/history')(server);
     const utilitiesRoutes = require('../controllers/utilities')(server);
     const jiraRoutes = require('../controllers/jira')(server);
-    const dashboardRoutes = require('../controllers/dashboard')(server);
-    const faultRoutes = require('../controllers/fault')(server);
-    const reportRoutes = require('../controllers/reports')(server);
+    const dashboardRoutes = require('../controllers/dashboard')(server, milnorAliases);
+    const faultRoutes = require('../controllers/fault')(server, milnorAliases);
+    const reportRoutes = require('../controllers/reports')(server, milnorAliases);
     // /api/alpha mounts these same router instances instead of building its own copies.
     const alphaController = require('../controllers/alpha');
     const alphaRoutes = alphaController(server, {
         machine: machineRoutes, operator: operatorRoutes, item: itemRoutes,
-        fault: faultRoutes, dashboard: dashboardRoutes, reports: reportRoutes,
+        fault: faultRoutes, dashboard: dashboardRoutes, reports: reportRoutes, milnorAliases,
     });
     alphaController.registerMachineXmlRoutes(app, server);
     const verifyJwtMiddleware = createVerifyJwtMiddleware(server);
