@@ -1,0 +1,75 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.wizard-progress {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.35rem;
+  list-style: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.progress-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding-inline: 0.4rem;
+  border-radius: 6px;
+  color: #cbd5e1;
+  font-weight: 550;
+
+  &[aria-current='step'] {
+    background: rgba(56, 189, 248, 0.16);
+    color: #e0f2fe;
+    font-weight: 700;
+  }
+
+  &.complete {
+    color: #86efac;
+    font-weight: 650;
+  }
+}
+
+.step-number {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+:host-context(body:not(.dark-theme)) {
+  .wizard-progress {
+    border-color: rgba(15, 23, 42, 0.12);
+    background: #fff;
+  }
+
+  .progress-step {
+    color: #475569;
+
+    &[aria-current='step'] {
+      background: #e0f2fe;
+      color: #075985;
+    }
+
+    &.complete {
+      color: #166534;
+    }
+  }
+
+  .step-number {
+    background: rgba(15, 23, 42, 0.06);
+  }
+}

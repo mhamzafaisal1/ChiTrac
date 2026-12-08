@@ -6,24 +6,7 @@
     </div>
   </header>
 
-  <nav class="wizard-progress" aria-label="Comparison setup progress">
-    <span class="progress-step" [class.active]="step === 'chooseType'" [class.complete]="step !== 'chooseType'">
-      <span class="step-number">1</span>
-      Type
-    </span>
-    <span class="progress-step" [class.active]="step === 'chooseEntities'" [class.complete]="step === 'chooseTimeframes' || step === 'results'">
-      <span class="step-number">2</span>
-      Selections
-    </span>
-    <span class="progress-step" [class.active]="step === 'chooseTimeframes'" [class.complete]="step === 'results'">
-      <span class="step-number">3</span>
-      Timeframe
-    </span>
-    <span class="progress-step" [class.active]="step === 'results'">
-      <span class="step-number">4</span>
-      Results
-    </span>
-  </nav>
+  <app-wizard-progress [steps]="progressSteps" [currentIndex]="progressIndex" label="Comparison setup progress" />
 
   <div *ngIf="errorMessage" class="error-message">{{ errorMessage }}</div>
 

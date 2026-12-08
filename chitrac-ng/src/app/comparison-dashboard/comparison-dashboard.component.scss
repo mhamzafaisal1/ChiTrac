@@ -24,47 +24,6 @@
   }
 }
 
-.wizard-progress {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.5rem;
-  padding: 0.35rem;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.035);
-}
-
-.progress-step {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  min-height: 38px;
-  border-radius: 6px;
-  color: #94a3b8;
-  font-weight: 650;
-  transition: background 150ms ease, color 150ms ease;
-
-  &.active {
-    background: rgba(56, 189, 248, 0.16);
-    color: #e0f2fe;
-  }
-
-  &.complete {
-    color: #86efac;
-  }
-}
-
-.step-number {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  font-size: 0.8rem;
-}
-
 .wizard-panel,
 .results-section {
   width: 100%;
@@ -523,23 +482,9 @@
     border-top-color: var(--border-color, rgba(15, 23, 42, 0.12));
   }
 
-  .wizard-progress,
   .local-picker {
     background: #ffffff;
     border-color: rgba(15, 23, 42, 0.12);
-  }
-
-  .progress-step {
-    color: #64748b;
-
-    &.active {
-      background: rgba(2, 132, 199, 0.12);
-      color: #0369a1;
-    }
-
-    &.complete {
-      color: #15803d;
-    }
   }
 
   .choice-button,
@@ -568,7 +513,6 @@
 }
 
 @media (max-width: 760px) {
-  .wizard-progress,
   .choice-grid,
   .timeframe-buttons,
   .picker-fields {
