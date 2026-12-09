@@ -2,6 +2,7 @@ const defaults = require('../defaults');
 const { cloneDefaultDocuments } = require('../defaults/utils');
 const { initializeAlarms } = require('./initializeAlarms');
 
+const SETUP_DOCUMENT_KEYS = ['machine', 'item', 'operator', 'shift', 'user'];
 const DEFAULT_DOCUMENT_KEYS = ['machine', 'item', 'status', 'operator', 'shift', 'user'];
 
 const DEFAULT_COLLECTION_NAMES = Object.freeze({
@@ -41,18 +42,26 @@ function collectionNames(config) {
   return names;
 }
 
-async function emptyDefaultCollections(db, config = {}) {
+async function findEmptyCollections(db, config, keys) {
   const names = collectionNames(config);
-  // Maintenance shifts have no defaults, and legacy faults are a migration source.
-  const required = [...DEFAULT_DOCUMENT_KEYS, 'alarm'].map(key => names[`${key}CollectionName`]);
-  const documents = await Promise.all(required.map(name =>
+  const collections = keys.map(key => names[`${key}CollectionName`]);
+  const documents = await Promise.all(collections.map(name =>
     db.collection(name).findOne({}, { projection: { _id: 1 } })));
-  return required.filter((_, index) => documents[index] === null);
+  return collections.filter((_, index) => documents[index] === null);
+}
+
+function emptySetupCollections(db, config = {}) {
+  return findEmptyCollections(db, config, SETUP_DOCUMENT_KEYS);
+}
+
+function emptyDefaultCollections(db, config = {}) {
+  // Maintenance shifts have no defaults, and legacy faults are a migration source.
+  return findEmptyCollections(db, config, [...DEFAULT_DOCUMENT_KEYS, 'alarm']);
 }
 
 // Pure database initialization shared by first-run setup and the standalone CLI.
 // No server, logger connection, timers, runtime collections or preferences.
-async function initializeConfigCollections(db, config = {}, { onResult = () => {}, onError } = {}) {
+async function initializeConfigCollections(db, config = {}, { systemOnly = false, onResult = () => {}, onError } = {}) {
   const names = collectionNames(config);
   const results = [];
   async function initializeCollection(name, initialize) {
@@ -68,7 +77,8 @@ async function initializeConfigCollections(db, config = {}, { onResult = () => {
     results.push(result);
     onResult(result);
   }
-  for (const key of DEFAULT_DOCUMENT_KEYS) {
+  const documentKeys = systemOnly ? DEFAULT_DOCUMENT_KEYS.filter(key => !SETUP_DOCUMENT_KEYS.includes(key)) : DEFAULT_DOCUMENT_KEYS;
+  for (const key of documentKeys) {
     const name = names[`${key}CollectionName`];
     await initializeCollection(name, async () => {
       const collection = await ensureCollection(db, name);
@@ -94,4 +104,7 @@ async function initializeConfigCollections(db, config = {}, { onResult = () => {
   return results;
 }
 
-module.exports = { collectionNames, emptyDefaultCollections, initializeConfigCollections, ensureCollection, DEFAULT_COLLECTION_NAMES };
+module.exports = {
+  collectionNames, emptySetupCollections, emptyDefaultCollections, initializeConfigCollections,
+  ensureCollection, DEFAULT_COLLECTION_NAMES, SETUP_DOCUMENT_KEYS,
+};

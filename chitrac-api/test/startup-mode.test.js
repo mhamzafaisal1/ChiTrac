@@ -13,22 +13,23 @@ function startup(emptyByCall) {
       if (result instanceof Error) throw result;
       return result;
     },
+    seedSystemCollections: async () => { calls.push(['seed']); },
     startSetup: async empty => { calls.push(['setup', empty]); },
     startNormal: async () => { calls.push(['normal']); },
   });
   return { run, calls };
 }
 
-test('any empty configuration collection starts setup mode only', async () => {
-  const { run, calls } = startup([['config-alarm', 'config-user']]);
+test('an empty user-managed collection starts setup mode', async () => {
+  const { run, calls } = startup([['config-user']]);
   assert.equal(await run(), 'setup');
-  assert.deepEqual(calls, [['setup', ['config-alarm', 'config-user']]]);
+  assert.deepEqual(calls, [['seed'], ['setup', ['config-user']]]);
 });
 
 test('fully configured databases start the normal API only', async () => {
   const { run, calls } = startup([[]]);
   assert.equal(await run(), 'normal');
-  assert.deepEqual(calls, [['normal']]);
+  assert.deepEqual(calls, [['seed'], ['normal']]);
 });
 
 test('a database read failure stops startup instead of choosing a mode', async () => {
@@ -41,7 +42,7 @@ test('restarting after loading defaults re-checks the database and starts normal
   const { run, calls } = startup([['config-item'], []]);
   assert.equal(await run(), 'setup');
   assert.equal(await run(), 'normal');
-  assert.deepEqual(calls, [['setup', ['config-item']], ['normal']]);
+  assert.deepEqual(calls, [['seed'], ['setup', ['config-item']], ['seed'], ['normal']]);
 });
 
 function listenOnFreePort(server, port = 0) {

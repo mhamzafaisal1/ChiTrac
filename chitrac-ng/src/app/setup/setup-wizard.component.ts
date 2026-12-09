@@ -58,7 +58,7 @@ export class SetupWizardComponent implements OnInit {
 
   private collection<K extends SetupStep>(key: K): SetupDraft<WizardRows[K]> {
     return new SetupDraft<WizardRows[K]>(
-      () => this.draft[key],
+      () => this.isConfigured(key) ? this.options?.existing?.[key] ?? [] : this.draft[key],
       rows => { Object.assign(this.draft, { [key]: rows }); this.error = ''; },
       () => this.options?.templates[key],
       () => this.isConfigured(key)

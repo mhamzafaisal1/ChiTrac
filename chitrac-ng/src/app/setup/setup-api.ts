@@ -36,6 +36,7 @@ function setupPost(path: string, payload: object, timeout: number): Promise<Resp
 export interface WizardOptions<T> {
   configured: SetupStep[];
   templates: Partial<T>;
+  existing: Partial<T>;
   roles: string[];
   pending: boolean;
   planCounts?: Partial<Record<SetupStep, number>>;

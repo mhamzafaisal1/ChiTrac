@@ -65,6 +65,8 @@ test('loads only safe browser templates and applies them without changing a popu
   assert.deepEqual(wizard.configured, ['item']);
   assert.equal(wizard.pending, false);
   assert.equal(wizard.templates.item, undefined);
+  assert.deepEqual(wizard.existing.item, siteItems);
+  assert.equal(wizard.existing.user, undefined);
   assert.deepEqual(wizard.templates.user, ['hfaisal', 'rivaniszyn', 'root'].map(username => ({
     username, role: userPermissionsLevels[0], active: true, usesDefaultPassword: true,
   })));
@@ -103,6 +105,7 @@ test('rejects an invalid draft before writes and resumes a partial write with th
   assert.doesNotMatch(JSON.stringify(plan), new RegExp(password));
   const wizard = await readWizard(db, config);
   assert.equal(wizard.pending, true);
+  assert.deepEqual(wizard.existing, {});
   assert.equal(wizard.planCounts.user, 3);
   assert.deepEqual(wizard.templates, {});
   assert.doesNotMatch(JSON.stringify(wizard), /password/i);
@@ -136,8 +139,25 @@ test('startup stays in setup while a saved setup plan is pending', async () => {
   await db.collection('system-setup-job').insertOne({ _id: 'custom-configuration' });
   assert.equal(await startForConfigurationState({
     db, config, findEmptyCollections: async () => [], hasPendingSetup: readPendingSetup,
+    seedSystemCollections: async () => assert.fail('Pending setup owns the system collection writes'),
     startSetup: async () => {}, startNormal: async () => assert.fail('Pending setup must stay in setup mode'),
   }), 'setup');
+});
+
+test('wizard shows saved shift times and only safe fields for existing users', async () => {
+  const db = memoryDb({
+    'config-shift': [{ id: 1, name: 'Day', timestamps: {
+      start: '2026-12-09T14:00:00Z', end: '2026-12-09T22:00:00Z',
+    } }],
+    'config-user': [{ active: true, local: { username: 'site-admin', password: 'hashed-value' },
+      permissions: { level: 0 }, token: 'private-token' }],
+  });
+  const wizard = await readWizard(db, config);
+  assert.deepEqual(wizard.configured, ['shift', 'user']);
+  assert.deepEqual(wizard.existing.shift[0].startTime, { hour: 8, minute: 0 });
+  assert.deepEqual(wizard.existing.shift[0].breaks, []);
+  assert.deepEqual(wizard.existing.user, [{ username: 'site-admin', role: userPermissionsLevels[0], active: true }]);
+  assert.doesNotMatch(JSON.stringify(wizard.existing), /hashed-value|private-token/);
 });
 
 test('custom setup opens without a code and rejects cross-origin browser writes', async t => {
