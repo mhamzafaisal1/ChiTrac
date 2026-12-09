@@ -1,284 +1,253 @@
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { HttpClientModule } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { forkJoin } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
-import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatNativeDateModule, provideNativeDateAdapter } from '@angular/material/core';
 import { MatSelectModule } from '@angular/material/select';
-import { forkJoin } from 'rxjs';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 
-import { ConfigurationService } from '../../configuration.service';
-import { ComparisonResultsComponent } from '../../comparison-dashboard/comparison-results.component';
-import {
-  buildComparisonResults, ComparisonEntityType, MAX_COMPARISONS, MIN_COMPARISONS
-} from '../../comparison-dashboard/comparison-results.model';
+import { BaseTableComponent } from '../../components/base-table/base-table.component';
+import { DailyDashboardService } from '../../services/daily-dashboard.service';
+import { ShiftListItem, ShiftService } from '../../services/shift.service';
+import { displayInteger } from '../../shared/utils/display-number';
+import { formatDurationParts } from '../../shared/utils/duration-format';
 
-interface Option {
-  id: number;
-  label: string;
-}
-
-interface ReportPeriod {
-  start: string;
-  end: string;
-  rows: Array<{
-    id: number;
-    metrics: {
-      performance: Record<'availability' | 'efficiency' | 'throughput' | 'oee',
-        { value: number; percentage: string }>;
-      runtime: { total: number };
-      output: { totalCount: number };
-    };
-  }>;
-}
-
-interface ReportDay {
-  date: string;
-  allDay: ReportPeriod;
-  shifts: Array<{ id: string; name: string; period: ReportPeriod }>;
-}
-
-interface ReportData {
-  timezone: string;
-  days: ReportDay[];
-}
-
-interface DayDetail {
-  day: ReportDay;
-  options: Option[];
-  entityType: ComparisonEntityType;
-  timezone: string;
-}
-
-interface CalendarCell {
-  date: Date;
-  day?: ReportDay;
-  rankings: Array<{ option: Option; score: number | null; gap: number | null }>;
-}
-
-const DAY_MS = 86_400_000;
-const MIN_DAYS = 2;
-const MAX_DAYS = 90;
-
-function dateKey(date: Date): string {
-  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0')).join('-');
-}
-
-function formatOption(id: number, name: string): Option {
-  return { id: Number(id), label: `${name} (${id})` };
-}
-
+import { ThemeService } from '../../services/theme.service';
+import { Subscription } from 'rxjs';
 @Component({
   selector: 'app-shift-comparison-report',
   imports: [
-    CommonModule, FormsModule, MatButtonModule, MatDatepickerModule, MatDialogModule,
-    MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule
+    CommonModule,
+    HttpClientModule,
+    FormsModule,
+    MatButtonModule,
+    MatDatepickerModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatNativeDateModule,
+    MatSelectModule,
+    MatSlideToggleModule,
+    BaseTableComponent,
   ],
   providers: [provideNativeDateAdapter()],
   templateUrl: './shift-comparison-report.component.html',
   styleUrls: ['./shift-comparison-report.component.scss'],
 })
-export class ShiftComparisonReportComponent implements OnInit {
-  private readonly config = inject(ConfigurationService);
-  private readonly http = inject(HttpClient);
-  private readonly dialog = inject(MatDialog);
-  private readonly destroyRef = inject(DestroyRef);
+export class ShiftComparisonReportComponent implements OnInit, OnDestroy {
+  private readonly theme = inject(ThemeService);
+  selectedDate: Date | null = null;
+  shifts: ShiftListItem[] = [];
+  firstShiftId: string | null = null;
+  secondShiftId: string | null = null;
+  firstRows: any[] = [];
+  secondRows: any[] = [];
+  columns: string[] = this.defaultColumns;
+  isDarkTheme = false;
+  isLoading = false;
+  showSummaryOnly = false;
+  shiftsLoadError: string | null = null;
+  private readonly summaryRowsCache = new WeakMap<any[], any[]>();
+  private themeSubscription?: Subscription;
 
-  readonly minSelections = MIN_COMPARISONS;
-  readonly maxSelections = MAX_COMPARISONS;
-  readonly minDays = MIN_DAYS;
-  readonly maxDays = MAX_DAYS;
-  readonly weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-  entityType: ComparisonEntityType = 'machines';
-  selectedIds: number[] = [];
-  startDate: Date | null = null;
-  endDate: Date | null = null;
-  options: Record<ComparisonEntityType, Option[]> = { machines: [], operators: [] };
-  loadingOptions = true;
-  optionsError = '';
-  loadingReport = false;
-  reportError = '';
-  report: ReportData | null = null;
-  reportOptions: Option[] = [];
-  reportType: ComparisonEntityType = 'machines';
-  cells: CalendarCell[] = [];
-  month = new Date();
-  private monthKeys: string[] = [];
-  private monthIndex = 0;
-  private daysByDate = new Map<string, ReportDay>();
-
-  get dateCount(): number {
-    if (!this.startDate || !this.endDate) return 0;
-    return (Date.parse(dateKey(this.endDate)) - Date.parse(dateKey(this.startDate))) / DAY_MS + 1;
+  get firstDisplayedRows(): any[] {
+    return this.getDisplayedRows(this.firstRows);
   }
 
-  get canRun(): boolean {
-    return !this.loadingOptions && !this.loadingReport && this.selectedIds.length >= MIN_COMPARISONS &&
-      this.selectedIds.length <= MAX_COMPARISONS && this.dateCount >= MIN_DAYS && this.dateCount <= MAX_DAYS;
+  get secondDisplayedRows(): any[] {
+    return this.getDisplayedRows(this.secondRows);
   }
 
-  get hasPreviousMonth(): boolean {
-    return this.monthIndex > 0;
+  get firstShiftLabel(): string {
+    return this.getShiftLabel(this.firstShiftId);
   }
 
-  get hasNextMonth(): boolean {
-    return this.monthIndex + 1 < this.monthKeys.length;
+  get secondShiftLabel(): string {
+    return this.getShiftLabel(this.secondShiftId);
   }
+
+  get firstReportHeading(): string {
+    return this.formatReportHeading(this.firstShiftLabel);
+  }
+
+  get secondReportHeading(): string {
+    return this.formatReportHeading(this.secondShiftLabel);
+  }
+
+  get hasResults(): boolean {
+    return this.firstRows.length > 0 || this.secondRows.length > 0;
+  }
+
+  private get defaultColumns(): string[] {
+    return ['Machine', 'Item', 'Total Time (Runtime)', 'Total Count', 'PPH', 'Standard', 'Efficiency'];
+  }
+
+  constructor(
+    private dailyDashboardService: DailyDashboardService,
+    private shiftService: ShiftService
+  ) {}
 
   ngOnInit(): void {
-    this.loadOptions();
+    this.selectedDate = new Date();
+    this.detectTheme();
+
+    this.themeSubscription = this.theme.isDark$.subscribe(() => this.detectTheme());
+
+    this.shiftService.getActiveShifts().subscribe({
+      next: (res) => {
+        this.shifts = res.shifts || [];
+        this.shiftsLoadError = null;
+      },
+      error: (err) => {
+        console.error('Error loading shifts:', err);
+        this.shiftsLoadError = 'Could not load shifts';
+        this.shifts = [];
+      },
+    });
   }
 
-  loadOptions(): void {
-    this.loadingOptions = true;
-    this.optionsError = '';
+  ngOnDestroy(): void {
+    if (this.themeSubscription) {
+      this.themeSubscription.unsubscribe();
+    }
+  }
+
+  detectTheme(): void {
+    this.isDarkTheme = this.theme.isDark;
+  }
+
+  onFirstShiftChange(): void {
+    if (this.firstShiftId && this.firstShiftId === this.secondShiftId) {
+      this.secondShiftId = null;
+    }
+  }
+
+  fetchAnalyticsData(): void {
+    if (!this.selectedDate || !this.firstShiftId || !this.secondShiftId) return;
+
+    this.isLoading = true;
+    this.firstRows = [];
+    this.secondRows = [];
+
+    const start = this.toQueryStartIso(this.selectedDate);
+    const end = this.toQueryEndIso(this.selectedDate);
+
     forkJoin({
-      machines: this.config.getMachineConfigs(),
-      operators: this.config.getOperatorConfigs()
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: ({ machines, operators }) => {
-        this.options = {
-          machines: machines.filter(machine => Number(machine.id) > 0)
-            .map(machine => formatOption(machine.id, machine.name || 'Machine')),
-          operators: operators.filter(operator => Number(operator.id) > 0)
-            .map(operator => {
-              const name = typeof operator.name === 'string'
-                ? operator.name
-                : [operator.name?.first, operator.name?.surname].filter(Boolean).join(' ');
-              return formatOption(operator.id, name || 'Operator');
-            })
-        };
-        Object.values(this.options).forEach(options => options.sort((a, b) => a.label.localeCompare(b.label)));
-        this.loadingOptions = false;
+      first: this.dailyDashboardService.getMachineItemSessionsSummary(start, end, undefined, this.firstShiftId),
+      second: this.dailyDashboardService.getMachineItemSessionsSummary(start, end, undefined, this.secondShiftId),
+    }).subscribe({
+      next: ({ first, second }) => {
+        this.firstRows = this.processTableData(first?.results);
+        this.secondRows = this.processTableData(second?.results);
+        this.columns = this.firstRows.length
+          ? Object.keys(this.firstRows[0])
+          : this.secondRows.length
+            ? Object.keys(this.secondRows[0])
+            : this.defaultColumns;
+        this.isLoading = false;
       },
-      error: () => {
-        this.optionsError = 'Could not load machines and operators.';
-        this.loadingOptions = false;
-      }
-    });
-  }
-
-  runReport(): void {
-    if (!this.canRun || !this.startDate || !this.endDate) return;
-    const entityType = this.entityType;
-    const ids = [...this.selectedIds];
-    const options = ids.map(id => this.options[entityType].find(option => option.id === id)!);
-    this.loadingReport = true;
-    this.reportError = '';
-    this.report = null;
-    this.http.post<ReportData>('/api/reports/analytics/shift-comparison', {
-      entityType, ids, startDate: dateKey(this.startDate), endDate: dateKey(this.endDate)
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: report => {
-        this.report = report;
-        this.reportOptions = options;
-        this.reportType = entityType;
-        this.daysByDate = new Map(report.days.map(day => [day.date, day]));
-        this.monthKeys = [...new Set(report.days.map(day => day.date.slice(0, 7)))];
-        this.monthIndex = 0;
-        this.updateCalendar();
-        this.loadingReport = false;
+      error: (error) => {
+        console.error('Error fetching shift comparison report:', error);
+        this.isLoading = false;
       },
-      error: () => {
-        this.reportError = 'Could not run the shift comparison report. Try again.';
-        this.loadingReport = false;
+    });
+  }
+
+  secondShiftOptions(): ShiftListItem[] {
+    return this.shifts.filter((shift) => shift._id !== this.firstShiftId);
+  }
+
+  getEfficiencyClass(value: any, column: string): string {
+    if (column === 'Efficiency' && typeof value === 'string' && value.includes('%')) {
+      const num = parseInt(value.replace('%', ''), 10);
+      if (isNaN(num)) return '';
+      if (num >= 90) return 'green';
+      if (num >= 70) return 'yellow';
+      return 'red';
+    }
+    return '';
+  }
+
+  private processTableData(results: any[]): any[] {
+    const formattedData: any[] = [];
+
+    if (!results || !Array.isArray(results)) {
+      return formattedData;
+    }
+
+    results.forEach((machine: any) => {
+      const summary = machine.machineSummary;
+      if (!summary) return;
+
+      const itemSummaries = summary.itemSummaries;
+      const items = itemSummaries != null ? Object.values(itemSummaries) : [];
+
+      const totalItem = items.find((item: any) => item.name === 'Total');
+      const otherItems = items.filter((item: any) => item.name !== 'Total');
+      const sortedItems = totalItem ? [totalItem, ...otherItems] : items;
+
+      sortedItems.forEach((item: any) => {
+        const wt = item.workedTimeFormatted;
+
+        formattedData.push({
+          Machine: machine.machine?.name ?? '',
+          Item: item.name ?? '',
+          'Total Time (Runtime)': formatDurationParts(wt),
+          'Total Count': item.countTotal ?? 0,
+          PPH: displayInteger(item.pph),
+          Standard: displayInteger(item.standard, ''),
+          Efficiency: item.efficiency != null ? `${item.efficiency}%` : '',
+        });
+      });
+    });
+
+    return formattedData;
+  }
+
+  private getDisplayedRows(rows: any[]): any[] {
+    if (this.showSummaryOnly) {
+      // Keep AG Grid's rowData stable until the source report rows change.
+      if (!this.summaryRowsCache.has(rows)) {
+        this.summaryRowsCache.set(rows, rows.filter((row) => row['Item'] === 'Total'));
       }
-    });
+      return this.summaryRowsCache.get(rows)!;
+    }
+    return rows;
   }
 
-  navigateMonth(offset: number): void {
-    const next = this.monthIndex + offset;
-    if (next < 0 || next >= this.monthKeys.length) return;
-    this.monthIndex = next;
-    this.updateCalendar();
+  private getShiftLabel(shiftId: string | null): string {
+    if (!shiftId) return '';
+    const shift = this.shifts.find((s) => s._id === shiftId);
+    return shift?.name || `Shift ${shiftId}`;
   }
 
-  openDay(day: ReportDay): void {
-    if (!this.report) return;
-    const data: DayDetail = {
-      day, options: this.reportOptions, entityType: this.reportType, timezone: this.report.timezone
-    };
-    this.dialog.open(ShiftComparisonDayComponent, { data, width: '94vw', maxWidth: '1400px' });
+  private formatReportHeading(shiftLabel: string): string {
+    const dateLabel = this.selectedDate ? this.formatDateOnly(this.selectedDate) : '';
+    return dateLabel ? `${shiftLabel} - ${dateLabel}` : shiftLabel;
   }
 
-  private updateCalendar(): void {
-    const monthKey = this.monthKeys[this.monthIndex];
-    if (!monthKey) return;
-    this.month = new Date(`${monthKey}-01T00:00:00Z`);
-    const year = this.month.getUTCFullYear();
-    const month = this.month.getUTCMonth();
-    const startOffset = this.month.getUTCDay();
-    const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-    const cellCount = Math.ceil((startOffset + daysInMonth) / 7) * 7;
-    this.cells = Array.from({ length: cellCount }, (_, index) => {
-      const date = new Date(Date.UTC(year, month, index - startOffset + 1));
-      const day = date.getUTCMonth() === month ? this.daysByDate.get(date.toISOString().slice(0, 10)) : undefined;
-      return { date, day, rankings: day ? this.rankDay(day) : [] };
-    });
+  private formatDateOnly(date: Date): string {
+    const year = date.getFullYear();
+    const month = (date.getMonth() + 1).toString().padStart(2, '0');
+    const day = date.getDate().toString().padStart(2, '0');
+    return `${month}/${day}/${year}`;
   }
 
-  private rankDay(day: ReportDay): CalendarCell['rankings'] {
-    const scores = new Map(day.allDay.rows.map(row => [row.id, row.metrics.performance.oee.value]));
-    const ranked = this.reportOptions.map(option => ({ option, score: scores.get(option.id) ?? null }))
-      .sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity));
-    const best = ranked[0]?.score ?? 0;
-    return ranked.map(({ option, score }, index) => ({
-      option,
-      score,
-      gap: index && score != null ? (best > 0 ? (score - best) / best : 0) : null
-    }));
-  }
-}
-
-@Component({
-  selector: 'app-shift-comparison-day',
-  imports: [
-    CommonModule, MatButtonModule, MatButtonToggleModule, MatDialogModule, MatFormFieldModule,
-    MatIconModule, MatSelectModule, ComparisonResultsComponent
-  ],
-  templateUrl: './shift-comparison-day.component.html',
-  styleUrls: ['./shift-comparison-report.component.scss'],
-})
-export class ShiftComparisonDayComponent {
-  readonly data = inject<DayDetail>(MAT_DIALOG_DATA);
-  readonly date = `${this.data.day.date}T00:00:00Z`;
-  scope: 'all' | 'shift' = 'all';
-  shiftId = this.data.day.shifts[0]?.id ?? '';
-  results = this.buildResults(this.data.day.allDay);
-
-  selectScope(scope: 'all' | 'shift'): void {
-    this.scope = scope;
-    this.updateResults();
+  private toQueryStartIso(date: Date): string {
+    const d = new Date(date);
+    d.setHours(0, 0, 0, 0);
+    return d.toISOString();
   }
 
-  selectShift(shiftId: string): void {
-    this.shiftId = shiftId;
-    this.updateResults();
-  }
-
-  private updateResults(): void {
-    const day = this.data.day;
-    const period = this.scope === 'all' ? day.allDay : day.shifts.find(shift => shift.id === this.shiftId)?.period;
-    if (period) this.results = this.buildResults(period);
-  }
-
-  private buildResults(period: ReportPeriod) {
-    const format = new Intl.DateTimeFormat('en-US', {
-      timeZone: this.data.timezone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
-    });
-    const subtitle = `${format.format(new Date(period.start))} – ${format.format(new Date(period.end))}`;
-    const byId = new Map(period.rows.map(row => [row.id, row]));
-    return buildComparisonResults(this.data.options.map(option => ({
-      title: option.label, subtitle, rawData: byId.get(option.id) ?? null
-    })), this.data.entityType);
+  private toQueryEndIso(date: Date): string {
+    const d = new Date(date);
+    d.setHours(23, 59, 59, 999);
+    return d.toISOString();
   }
 }

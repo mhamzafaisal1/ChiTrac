@@ -43,6 +43,7 @@ const menus: Record<NavigationMenu, NavigationEntry[]> = {
   productionScreens: [{ label: 'Production Screen', icon: 'live_tv', path: '/ng/production-screen' }],
   reports: [
     { label: 'Machine Report', icon: 'local_laundry_service', path: '/ng/reports/machine-report' },
+    { label: 'Comparison Report', icon: 'calendar_month', path: '/ng/reports/comparison-report' },
     { label: 'Shift Comparison Report', icon: 'compare_arrows', path: '/ng/reports/shift-comparison-report' },
     { label: 'Operator Report', icon: 'person', path: '/ng/reports/operator-report' },
     { label: 'Item Report', icon: 'dry_cleaning', path: '/ng/reports/item-report' },

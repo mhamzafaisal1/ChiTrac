@@ -1,107 +1,90 @@
-<section class="report">
-  <h1>Shift Comparison Report</h1>
-  <form class="filters" (ngSubmit)="runReport()">
-    <mat-form-field appearance="outline">
-      <mat-label>Compare</mat-label>
-      <mat-select name="entityType" [(ngModel)]="entityType" (selectionChange)="selectedIds = []"
-                  [disabled]="loadingReport">
-        <mat-option value="machines">Machines</mat-option>
-        <mat-option value="operators">Operators</mat-option>
+<div class="dashboard-container" [class.dark-mode]="isDarkTheme">
+  <div class="loading-overlay" *ngIf="isLoading">
+    <div class="loading-content">
+      <div class="loading-spinner"></div>
+      <div class="loading-text">Fetching data...</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <mat-form-field appearance="outline" class="date-field">
+      <mat-label>Date</mat-label>
+      <input matInput [matDatepicker]="datePicker" [(ngModel)]="selectedDate" />
+      <mat-datepicker-toggle matIconSuffix [for]="datePicker"></mat-datepicker-toggle>
+      <mat-datepicker #datePicker></mat-datepicker>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="shift-select">
+      <mat-label>First Shift</mat-label>
+      <mat-select [(ngModel)]="firstShiftId" (ngModelChange)="onFirstShiftChange()">
+        <mat-option *ngFor="let s of shifts" [value]="s._id">
+          {{ s.name || ('Shift ' + s._id) }}
+        </mat-option>
+      </mat-select>
+      <mat-hint *ngIf="shiftsLoadError">{{ shiftsLoadError }}</mat-hint>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="shift-select">
+      <mat-label>Second Shift</mat-label>
+      <mat-select [(ngModel)]="secondShiftId">
+        <mat-option *ngFor="let s of secondShiftOptions()" [value]="s._id">
+          {{ s.name || ('Shift ' + s._id) }}
+        </mat-option>
       </mat-select>
     </mat-form-field>
 
-    <mat-form-field appearance="outline" class="targets">
-      <mat-label>{{ entityType === 'machines' ? 'Machines' : 'Operators' }}</mat-label>
-      <mat-select multiple name="selectedIds" [(ngModel)]="selectedIds"
-                  [disabled]="loadingReport || loadingOptions || !!optionsError">
-        @for (option of options[entityType]; track option.id) {
-          <mat-option [value]="option.id"
-                      [disabled]="selectedIds.length >= maxSelections && !selectedIds.includes(option.id)">
-            {{ option.label }}
-          </mat-option>
-        }
-      </mat-select>
-      <mat-hint>Choose {{ minSelections }}–{{ maxSelections }}</mat-hint>
-    </mat-form-field>
+    <div class="report-mode-toggle">
+      <span class="toggle-label">Detailed</span>
+      <mat-slide-toggle [(ngModel)]="showSummaryOnly" color="primary"></mat-slide-toggle>
+      <span class="toggle-label">Summary</span>
+    </div>
 
-    <mat-form-field appearance="outline" class="dates">
-      <mat-label>Date range</mat-label>
-      <mat-date-range-input [rangePicker]="picker" [disabled]="loadingReport">
-        <input matStartDate name="startDate" [(ngModel)]="startDate" placeholder="Start date" aria-label="Start date">
-        <input matEndDate name="endDate" [(ngModel)]="endDate" placeholder="End date" aria-label="End date">
-      </mat-date-range-input>
-      <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
-      <mat-date-range-picker #picker></mat-date-range-picker>
-      <mat-hint [class.invalid-range]="startDate && endDate && (dateCount < minDays || dateCount > maxDays)">
-        Choose {{ minDays }}–{{ maxDays }} calendar days
-      </mat-hint>
-    </mat-form-field>
+    <div class="button-group">
+      <button
+        mat-flat-button
+        color="primary"
+        (click)="fetchAnalyticsData()"
+        [disabled]="!selectedDate || !firstShiftId || !secondShiftId || isLoading"
+      >
+        <mat-icon>refresh</mat-icon>
+        {{ isLoading ? "Loading..." : "Fetch Data" }}
+      </button>
+    </div>
+  </div>
 
-    <button mat-flat-button color="primary" type="submit" [disabled]="!canRun">
-      {{ loadingReport ? 'Running report…' : 'Run report' }}
-    </button>
-  </form>
-
-  @if (loadingOptions) { <p role="status">Loading comparison options…</p> }
-  @if (optionsError) {
-    <p role="alert">{{ optionsError }} <button mat-button (click)="loadOptions()">Retry</button></p>
-  }
-  @if (loadingReport) { <p role="status">Calculating daily and shift results…</p> }
-  @if (reportError) { <p role="alert">{{ reportError }}</p> }
-
-  @if (report && cells.length) {
-    <section class="calendar" aria-label="Daily comparison results">
-      <header class="calendar-header">
-        <div>
-          <h2 aria-live="polite">{{ month | date:'MMMM yyyy':'UTC' }}</h2>
-          <p>{{ reportType === 'machines' ? 'Machine OEE' : 'Operator OOE' }} · Gap vs. daily leader</p>
-        </div>
-        <div>
-          <button mat-icon-button type="button" aria-label="Previous month" [disabled]="!hasPreviousMonth"
-                  (click)="navigateMonth(-1)"><mat-icon>chevron_left</mat-icon></button>
-          <button mat-icon-button type="button" aria-label="Next month" [disabled]="!hasNextMonth"
-                  (click)="navigateMonth(1)"><mat-icon>chevron_right</mat-icon></button>
-        </div>
-      </header>
-      <div class="calendar-scroll" tabindex="0" aria-label="Calendar grid">
-        <div class="calendar-grid">
-          @for (weekday of weekdays; track weekday) {
-            <div class="weekday">{{ weekday }}</div>
-          }
-          @for (cell of cells; track cell.date) {
-            @if (cell.day; as day) {
-              <button class="day" type="button" (click)="openDay(day)">
-                <time [attr.datetime]="day.date">
-                  <span class="visually-hidden">{{ cell.date | date:'EEEE, MMMM':'UTC' }} </span>
-                  {{ cell.date | date:'d':'UTC' }}
-                </time>
-                @for (rank of cell.rankings; track rank.option.id) {
-                  <span class="rank">
-                    <span class="rank-name" [title]="rank.option.label">{{ rank.option.label }}</span>
-                    @if (rank.score !== null) {
-                      <span class="score">{{ rank.score | percent:'1.2-2' }}</span>
-                      @if (rank.gap !== null) {
-                        <span [class.gap]="rank.gap < 0">
-                          {{ rank.gap < 0 ? '−' : '' }}{{ (rank.gap < 0 ? -rank.gap : rank.gap) | percent:'1.2-2' }}
-                          <span class="visually-hidden"> compared with the daily leader</span>
-                        </span>
-                      }
-                    } @else {
-                      <span class="no-data">No data</span>
-                    }
-                  </span>
-                }
-              </button>
-            } @else {
-              <div class="day-unavailable" aria-hidden="true">
-                @if (cell.date.getUTCMonth() === month.getUTCMonth()) {
-                  {{ cell.date | date:'d':'UTC' }}
-                }
-              </div>
-            }
-          }
-        </div>
+  <div class="comparison-content" *ngIf="hasResults">
+    <section class="report-section">
+      <h2>{{ firstReportHeading }}</h2>
+      <div class="table-container" [class.loading]="isLoading">
+        <base-table
+          *ngIf="firstRows.length"
+          [class.dark]="isDarkTheme"
+          [class.light]="!isDarkTheme"
+          [columns]="columns"
+          [rows]="firstDisplayedRows"
+          [getCellClass]="getEfficiencyClass"
+          style="height:93%; border-radius: 4px;"
+        >
+        </base-table>
+        <div class="empty-state" *ngIf="!firstRows.length">No data for this shift.</div>
       </div>
     </section>
-  }
-</section>
+
+    <section class="report-section">
+      <h2>{{ secondReportHeading }}</h2>
+      <div class="table-container" [class.loading]="isLoading">
+        <base-table
+          *ngIf="secondRows.length"
+          [class.dark]="isDarkTheme"
+          [class.light]="!isDarkTheme"
+          [columns]="columns"
+          [rows]="secondDisplayedRows"
+          [getCellClass]="getEfficiencyClass"
+          style="height:93%; border-radius: 4px;"
+        >
+        </base-table>
+        <div class="empty-state" *ngIf="!secondRows.length">No data for this shift.</div>
+      </div>
+    </section>
+  </div>
+</div>

@@ -1,0 +1,107 @@
+<section class="report">
+  <h1>Comparison Report</h1>
+  <form class="filters" (ngSubmit)="runReport()">
+    <mat-form-field appearance="outline">
+      <mat-label>Compare</mat-label>
+      <mat-select name="entityType" [(ngModel)]="entityType" (selectionChange)="selectedIds = []"
+                  [disabled]="loadingReport">
+        <mat-option value="machines">Machines</mat-option>
+        <mat-option value="operators">Operators</mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="targets">
+      <mat-label>{{ entityType === 'machines' ? 'Machines' : 'Operators' }}</mat-label>
+      <mat-select multiple name="selectedIds" [(ngModel)]="selectedIds"
+                  [disabled]="loadingReport || loadingOptions || !!optionsError">
+        @for (option of options[entityType]; track option.id) {
+          <mat-option [value]="option.id"
+                      [disabled]="selectedIds.length >= maxSelections && !selectedIds.includes(option.id)">
+            {{ option.label }}
+          </mat-option>
+        }
+      </mat-select>
+      <mat-hint>Choose {{ minSelections }}–{{ maxSelections }}</mat-hint>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="dates">
+      <mat-label>Date range</mat-label>
+      <mat-date-range-input [rangePicker]="picker" [disabled]="loadingReport">
+        <input matStartDate name="startDate" [(ngModel)]="startDate" placeholder="Start date" aria-label="Start date">
+        <input matEndDate name="endDate" [(ngModel)]="endDate" placeholder="End date" aria-label="End date">
+      </mat-date-range-input>
+      <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
+      <mat-date-range-picker #picker></mat-date-range-picker>
+      <mat-hint [class.invalid-range]="startDate && endDate && (dateCount < minDays || dateCount > maxDays)">
+        Choose {{ minDays }}–{{ maxDays }} calendar days
+      </mat-hint>
+    </mat-form-field>
+
+    <button mat-flat-button color="primary" type="submit" [disabled]="!canRun">
+      {{ loadingReport ? 'Running report…' : 'Run report' }}
+    </button>
+  </form>
+
+  @if (loadingOptions) { <p role="status">Loading comparison options…</p> }
+  @if (optionsError) {
+    <p role="alert">{{ optionsError }} <button mat-button (click)="loadOptions()">Retry</button></p>
+  }
+  @if (loadingReport) { <p role="status">Calculating daily and shift results…</p> }
+  @if (reportError) { <p role="alert">{{ reportError }}</p> }
+
+  @if (report && cells.length) {
+    <section class="calendar" aria-label="Daily comparison results">
+      <header class="calendar-header">
+        <div>
+          <h2 aria-live="polite">{{ month | date:'MMMM yyyy':'UTC' }}</h2>
+          <p>{{ reportType === 'machines' ? 'Machine OEE' : 'Operator OOE' }} · Gap vs. daily leader</p>
+        </div>
+        <div>
+          <button mat-icon-button type="button" aria-label="Previous month" [disabled]="!hasPreviousMonth"
+                  (click)="navigateMonth(-1)"><mat-icon>chevron_left</mat-icon></button>
+          <button mat-icon-button type="button" aria-label="Next month" [disabled]="!hasNextMonth"
+                  (click)="navigateMonth(1)"><mat-icon>chevron_right</mat-icon></button>
+        </div>
+      </header>
+      <div class="calendar-scroll" tabindex="0" aria-label="Calendar grid">
+        <div class="calendar-grid">
+          @for (weekday of weekdays; track weekday) {
+            <div class="weekday">{{ weekday }}</div>
+          }
+          @for (cell of cells; track cell.date) {
+            @if (cell.day; as day) {
+              <button class="day" type="button" (click)="openDay(day)">
+                <time [attr.datetime]="day.date">
+                  <span class="visually-hidden">{{ cell.date | date:'EEEE, MMMM':'UTC' }} </span>
+                  {{ cell.date | date:'d':'UTC' }}
+                </time>
+                @for (rank of cell.rankings; track rank.option.id) {
+                  <span class="rank">
+                    <span class="rank-name" [title]="rank.option.label">{{ rank.option.label }}</span>
+                    @if (rank.score !== null) {
+                      <span class="score">{{ rank.score | percent:'1.2-2' }}</span>
+                      @if (rank.gap !== null) {
+                        <span [class.gap]="rank.gap < 0">
+                          {{ rank.gap < 0 ? '−' : '' }}{{ (rank.gap < 0 ? -rank.gap : rank.gap) | percent:'1.2-2' }}
+                          <span class="visually-hidden"> compared with the daily leader</span>
+                        </span>
+                      }
+                    } @else {
+                      <span class="no-data">No data</span>
+                    }
+                  </span>
+                }
+              </button>
+            } @else {
+              <div class="day-unavailable" aria-hidden="true">
+                @if (cell.date.getUTCMonth() === month.getUTCMonth()) {
+                  {{ cell.date | date:'d':'UTC' }}
+                }
+              </div>
+            }
+          }
+        </div>
+      </div>
+    </section>
+  }
+</section>

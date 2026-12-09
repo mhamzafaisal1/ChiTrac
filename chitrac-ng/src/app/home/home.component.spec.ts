@@ -1,12 +1,15 @@
 import { Component } from '@angular/core';
 import { Location } from '@angular/common';
+import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { BehaviorSubject, Subject } from 'rxjs';
+import { BehaviorSubject, Subject, of } from 'rxjs';
 import { HomeComponent } from './home.component';
+import { ConfigurationService } from '../configuration.service';
+import { ShiftService } from '../services/shift.service';
 import { User, UserService } from '../user.service';
 import { NavigationActionsService } from '../services/navigation-actions.service';
 import { ProductionScreenLayoutsService } from '../services/production-screen-layouts.service';
@@ -66,7 +69,7 @@ describe('Home login gate and DMC menu grid', () => {
     expect(h.routeNativeElement!.querySelector('a[href="/ng/daily-dashboard"]')).not.toBeNull();
     expect(labels(h)[0]).toBe('Main Menu');
     await press(h,'Main Menu');expect(TestBed.inject(Router).url).toBe('/ng/home?menu=main');
-    await press(h,'Reports');expect(labels(h)[0]).toBe('Main Menu');expect(labels(h)).toContain('Shift Comparison Report');expect(labels(h)).not.toContain('Shift Machine Report');
+    await press(h,'Reports');expect(labels(h)[0]).toBe('Main Menu');expect(labels(h)).toContain('Comparison Report');expect(labels(h)).toContain('Shift Comparison Report');expect(labels(h)).not.toContain('Shift Machine Report');
   });
 
   it('opens identically named layouts by scope without exposing their references in the URL',async()=>{
@@ -144,6 +147,31 @@ describe('Home login gate and DMC menu grid', () => {
   });
 });
 
+
+describe('Comparison report routes', () => {
+  it('opens the calendar and the original two-shift report at their own URLs', async () => {
+    const reportRoutes = ['/ng/reports/comparison-report', '/ng/reports/shift-comparison-report'];
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(reportRoutes.map(path => routes.find(route => route.path === path.slice(1))!)),
+        provideHttpClient(),
+        provideNoopAnimations(),
+        { provide: ConfigurationService, useValue: { getMachineConfigs: () => of([]), getOperatorConfigs: () => of([]) } },
+        { provide: UserService, useValue: { getCurrentUser: () => of({ username: 'test-user' }) } },
+        { provide: ShiftService, useValue: { getActiveShifts: () => of({ shifts: [] }) } }
+      ]
+    });
+
+    const browser = await RouterTestingHarness.create(reportRoutes[0]);
+    expect(browser.routeNativeElement?.querySelector('h1')?.textContent).toBe('Comparison Report');
+    expect(browser.routeNativeElement?.textContent).toContain('Run report');
+
+    await browser.navigateByUrl(reportRoutes[1]);
+    expect(browser.routeNativeElement?.textContent).toContain('First Shift');
+    expect(browser.routeNativeElement?.textContent).toContain('Second Shift');
+    expect(browser.routeNativeElement?.textContent).toContain('Fetch Data');
+  });
+});
 
 describe('Retired Machine Shift Report', () => {
   it('redirects bookmarked URLs to Machine Report without dropping query parameters', async () => {
