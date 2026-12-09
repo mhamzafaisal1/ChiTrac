@@ -1,5 +1,7 @@
 import { Component, OnInit, output } from '@angular/core';
+import { WizardProgressComponent } from '../components/wizard-progress/wizard-progress.component';
 import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { ItemGridComponent } from '../item-grid/item-grid.component';
 import { MachineGridComponent } from '../machine-grid/machine-grid.component';
 import { OperatorGridComponent } from '../operator-grid/operator-grid.component';
@@ -22,7 +24,7 @@ type WizardDraft = { [K in SetupStep]: WizardRows[K][] };
 
 @Component({
   selector: 'app-setup-wizard',
-  imports: [MatButtonModule, MachineGridComponent, ItemGridComponent, OperatorGridComponent, ShiftSettingsComponent, UserManagementComponent],
+  imports: [MatButtonModule, MatIconModule, WizardProgressComponent, MachineGridComponent, ItemGridComponent, OperatorGridComponent, ShiftSettingsComponent, UserManagementComponent],
   templateUrl: './setup-wizard.component.html',
   styleUrl: './setup-wizard.component.scss'
 })
@@ -37,6 +39,7 @@ export class SetupWizardComponent implements OnInit {
     { key: 'shift', label: 'Shifts' },
     { key: 'user', label: 'Users' }
   ];
+  protected readonly progressSteps = [...this.steps.map(({ label }) => label), 'Review'];
   private readonly draft: WizardDraft = { machine: [], item: [], operator: [], shift: [], user: [] };
   protected readonly machineDraft = this.collection('machine');
   protected readonly itemDraft = this.collection('item');

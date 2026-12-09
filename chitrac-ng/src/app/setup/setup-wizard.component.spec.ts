@@ -32,7 +32,10 @@ describe('SetupWizardComponent', () => {
   }
 
   function findButton(label: string): HTMLButtonElement | undefined {
-    return Array.from(root().querySelectorAll('button')).find(row => row.textContent.trim() === label);
+    return Array.from(root().querySelectorAll('button')).find(row => {
+      const text = row.querySelector('.mdc-button__label') ?? row;
+      return text.textContent.trim() === label;
+    });
   }
 
   function click(label: string): void {
@@ -55,6 +58,10 @@ describe('SetupWizardComponent', () => {
     const toolbar = root().querySelector('.wizard-toolbar')!;
     expect(toolbar.contains(findButton('Back')!)).toBeTrue();
     expect(toolbar.contains(findButton('Next')!)).toBeTrue();
+    const progress = root().querySelector('nav[aria-label="Setup progress"]')!;
+    expect(toolbar.nextElementSibling?.contains(progress)).toBeTrue();
+    expect(progress.querySelectorAll('li').length).toBe(6);
+    expect(progress.querySelector('[aria-current="step"]')?.textContent).toContain('Machines');
     expect(findButton('Next')?.disabled).toBeTrue();
     expect(root().querySelector('.cud-buttons button')).toBe(findButton('Load Defaults'));
     click('Load Defaults');
@@ -62,10 +69,15 @@ describe('SetupWizardComponent', () => {
     expect(root().textContent).toContain('Washer');
     click('Next');
     expect(root().textContent).toContain('already has items configured');
+    expect(progress.querySelector('[aria-current="step"]')?.textContent).toContain('Items');
+    expect(progress.querySelector('li.complete')?.textContent).toContain('Machines');
     click('Back');
     expect(root().textContent).toContain('Washer');
     for (let index = 0; index < 4; index++) click('Next');
     click('Review');
+    expect(progress.querySelector('[aria-current="step"]')?.textContent).toContain('Review');
+    expect(toolbar.contains(findButton('Save and restart')!)).toBeFalse();
+    expect(root().querySelector('.review-panel')?.contains(findButton('Save and restart')!)).toBeTrue();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
 
     click('Save and restart');
