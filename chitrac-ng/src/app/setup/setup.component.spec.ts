@@ -1,3 +1,6 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed, discardPeriodicTasks, fakeAsync, flush, tick } from '@angular/core/testing';
 import { INITIAL_SETUP_MODE, SETUP_RETRY_INTERVAL_MS, SetupComponent } from './setup.component';
 
@@ -17,6 +20,7 @@ describe('SetupComponent', () => {
     TestBed.configureTestingModule({
       imports: [SetupComponent],
       providers: [
+        provideHttpClient(), provideNoopAnimations(), provideRouter([]),
         { provide: INITIAL_SETUP_MODE, useValue: initialMode },
         { provide: SETUP_RETRY_INTERVAL_MS, useValue: RETRY_MS }
       ]
@@ -79,6 +83,22 @@ describe('SetupComponent', () => {
     const calls = fetchSpy.calls.count();
     tick(RETRY_MS * 5);
     expect(fetchSpy.calls.count()).toBe(calls);
+  }));
+
+  it('opens the wizard after loading defaults when a site user is still needed', fakeAsync(() => {
+    respondInOrder(() => reply(200, { state: 'setup' }), () => reply(200, {
+      configured: ['machine', 'item', 'operator', 'shift'], roles: ['Root', 'User'],
+      templates: {}, existing: {}, pending: false,
+    }));
+    const { fixture, reload } = create('setup');
+    (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.home-tile')[1].click();
+    tick();
+    fixture.detectChanges();
+    tick();
+    fixture.detectChanges();
+    expect(fetchSpy.calls.mostRecent().args[0]).toBe('/api/init/wizard/open');
+    expect(fixture.nativeElement.querySelector('app-setup-wizard')).not.toBeNull();
+    expect(reload).not.toHaveBeenCalled();
   }));
 
   it('loads defaults, waits through the restart and opens ChiTrac', fakeAsync(() => {

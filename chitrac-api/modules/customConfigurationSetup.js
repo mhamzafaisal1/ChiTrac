@@ -8,14 +8,19 @@ const defaults = require('../defaults');
 const { cloneDefaultDocuments } = require('../defaults/utils');
 const { stampInit, stampInactive } = require('../schemas/timestampsSchema').utils;
 const { SYSTEM_TIMEZONE } = require('../utils/time');
-const { collectionNames, emptyDefaultCollections, ensureCollection } = require('./initializeConfigCollections');
+const { collectionNames, emptySetupCollections, emptyDefaultCollections, ensureCollection, isDefaultUsername, siteUserFilter, SETUP_DOCUMENT_KEYS: steps } = require('./initializeConfigCollections');
+const { getTimeComponentsFromTimestamp } = require('../utils/shiftTimeComponents');
 const { isValidPasswordLength, passwordLengthError } = require('./passwordPolicy');
 const { MIN_MACHINE_SERIAL } = require('../schemas/machine');
 
-const steps = ['machine', 'item', 'operator', 'shift', 'user'];
-const setupUsernames = ['hfaisal', 'rivaniszyn', 'root'];
-const setupUsers = new Map(defaults.user.filter(user => setupUsernames.includes(user.local.username))
-  .map(user => [user.local.username, user]));
+const existingFields = {
+  machine: ['id', 'name', 'ipAddress', 'lanes', 'stations', 'type', 'polled', 'simulated', 'active'],
+  item: ['id', 'name', 'standard', 'active', 'photo'],
+  operator: ['id', 'code', 'name', 'active'],
+  shift: ['id', 'name', 'active', 'activeDays', 'startTime', 'endTime', 'timestamps.start', 'timestamps.end',
+    'breaks.active', 'breaks.startTime', 'breaks.endTime', 'breaks.timestamps.start', 'breaks.timestamps.end'],
+  user: ['local.username', 'permissions.level', 'active'],
+};
 const reservedOperator = defaults.operator.find(operator => operator.id === 0);
 const jobCollection = 'system-setup-job';
 const jobId = 'custom-configuration';
@@ -41,30 +46,40 @@ function readPendingSetup(db) {
   return db.collection(jobCollection).findOne({ _id: jobId });
 }
 
-function localTime(date) {
-  const value = DateTime.fromJSDate(date, { zone: SYSTEM_TIMEZONE });
-  return { hour: value.hour, minute: value.minute };
-}
-
 function shiftTemplate(row) {
   const { timestamps, breaks, ...fields } = row;
   return {
     ...fields,
-    startTime: localTime(timestamps.start),
-    endTime: localTime(timestamps.end),
-    breaks: breaks.map(entry => ({
+    startTime: getTimeComponentsFromTimestamp(timestamps?.start) ?? fields.startTime,
+    endTime: getTimeComponentsFromTimestamp(timestamps?.end) ?? fields.endTime,
+    breaks: (Array.isArray(breaks) ? breaks : []).map(entry => ({
       active: entry.active !== false,
-      startTime: localTime(entry.timestamps.start),
-      endTime: localTime(entry.timestamps.end),
+      startTime: getTimeComponentsFromTimestamp(entry.timestamps?.start) ?? entry.startTime,
+      endTime: getTimeComponentsFromTimestamp(entry.timestamps?.end) ?? entry.endTime,
     })),
   };
 }
 
+async function readExistingRows(db, name, step, roles) {
+  const projection = Object.fromEntries(existingFields[step].map(field => [field, 1]));
+  const rows = await db.collection(name).find({}, { projection }).toArray();
+  if (step === 'shift') return rows.map(shiftTemplate);
+  if (step === 'user') return rows
+    .filter(user => user.permissions?.level !== 0 && !isDefaultUsername(user.local?.username))
+    .map(user => ({
+      username: user.local?.username ?? user.username,
+      role: roles[user.permissions?.level] ?? 'Unknown',
+      active: user.active !== false,
+    }));
+  return rows;
+}
+
 async function readWizard(db, config) {
   const names = collectionNames(config);
-  const [empty, pending] = await Promise.all([emptyDefaultCollections(db, config), readPendingSetup(db)]);
+  const [empty, pending] = await Promise.all([emptySetupCollections(db, config), readPendingSetup(db)]);
   const roles = config.userPermissionsLevels;
   const templates = {};
+  const existing = {};
   const configured = [];
   const planCounts = {};
   for (const step of steps) {
@@ -77,21 +92,14 @@ async function readWizard(db, config) {
     }
     if (!empty.includes(name)) {
       configured.push(step);
+      existing[step] = await readExistingRows(db, name, step, roles);
       continue;
     }
-    if (step === 'user') {
-      templates.user = [...setupUsers.values()].map(user => ({
-        username: user.local.username,
-        role: roles[user.permissions.level],
-        active: user.active !== false,
-        usesDefaultPassword: true,
-      }));
-      continue;
-    }
+    if (step === 'user') continue;
     const rows = cloneDefaultDocuments(defaults[step]);
     templates[step] = step === 'shift' ? rows.map(shiftTemplate) : rows.map(({ timestamps, ...row }) => row);
   }
-  return { configured, templates, roles, pending: Boolean(pending), planCounts };
+  return { configured, templates, existing, roles, pending: Boolean(pending), planCounts };
 }
 
 function timestampFields(active, now) {
@@ -174,13 +182,9 @@ function userDocument(row, roles, now) {
   const level = roles.indexOf(row.role);
   if (username.length < 4 || username.length > 100) throw new Error('Enter a username between 4 and 100 characters.');
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.');
-  if (row.usesDefaultPassword === true) {
-    if (!setupUsers.has(username)) throw new Error('Only bundled setup accounts can use a default password.');
-    if (row.password) throw new Error('Choose either the default password or a new password.');
-  } else if (!isValidPasswordLength(row.password)) {
-    throw new Error(passwordLengthError());
-  }
-  if (level < 0 || typeof row.active !== 'boolean') throw new Error('Select a role and account status.');
+  if (isDefaultUsername(username)) throw new Error('This username is reserved for a built-in account.');
+  if (!isValidPasswordLength(row.password)) throw new Error(passwordLengthError());
+  if (level <= 0 || typeof row.active !== 'boolean') throw new Error('Select a non-root role and account status.');
   return {
     local: { username }, email, role: roles[level], permissions: { level },
     groups: [], restrictions: [], active: row.active, timestamps: timestampFields(row.active, now),
@@ -226,15 +230,12 @@ async function validateStep(step, rows, roles, now) {
     }
   });
   if (step === 'user') {
-    if (!docs.some(doc => doc.active && doc.permissions.level === 0)) {
-      throw new SetupInputError(`Create at least one active ${roles[0]} account.`, step);
+    if (!docs.some(doc => doc.active)) {
+      throw new SetupInputError('Create at least one active site user.', step);
     }
     // Hash serially to bound work. Only hashed credentials go into the stored setup plan.
     for (const [index, doc] of docs.entries()) {
-      const row = rows[index];
-      doc.local.password = row.usesDefaultPassword === true
-        ? setupUsers.get(doc.local.username).local.password
-        : await bcrypt.hash(row.password, 10);
+      doc.local.password = await bcrypt.hash(rows[index].password, 10);
     }
   }
   return docs;
@@ -242,7 +243,7 @@ async function validateStep(step, rows, roles, now) {
 
 async function buildSetupPlan(db, config, draft) {
   const names = collectionNames(config);
-  const empty = new Set(await emptyDefaultCollections(db, config));
+  const empty = new Set(await emptyDefaultCollections(db, config, { ignoreDefaultUsers: true }));
   if (!draft || typeof draft !== 'object' || Array.isArray(draft) || Object.keys(draft).some(key => !steps.includes(key))) {
     throw new SetupInputError('Submit the five setup steps for review.');
   }
@@ -274,19 +275,30 @@ async function applyCustomSetup(db, config, draft, resume) {
     job = { _id: jobId, collections, createdAt: new Date() };
     await jobs.insertOne(job);
   }
+  const { userCollectionName } = collectionNames(config);
   for (const { name, documents, uniqueAlarmIds } of job.collections) {
+    // Older pending plans can contain accounts now managed by startup.
+    const isUsers = name === userCollectionName;
+    const planned = isUsers ? documents.filter(doc => !isDefaultUsername(doc.local?.username)) : documents;
+    if (!planned.length) continue;
     const target = await ensureCollection(db, name);
-    // An unrelated writer may have added data since review. Never edit or merge into it.
-    const outsideSetup = await target.findOne({ _id: { $nin: documents.map(doc => doc._id) } }, { projection: { _id: 1 } });
+    // An unrelated writer may have added site data since review. Preserve it.
+    const outsideSetup = await target.findOne({
+      _id: { $nin: planned.map(doc => doc._id) },
+      ...(isUsers ? siteUserFilter() : {}),
+    }, { projection: { _id: 1 } });
     if (outsideSetup) throw new Error(`Configuration changed during setup: ${name}`);
     if (uniqueAlarmIds) await target.createIndex({ id: 1 }, { unique: true });
-    await target.bulkWrite(documents.map(({ _id, ...document }) => ({ updateOne: {
+    await target.bulkWrite(planned.map(({ _id, ...document }) => ({ updateOne: {
       filter: { _id }, update: { $setOnInsert: document }, upsert: true,
     } })));
   }
-  const empty = await emptyDefaultCollections(db, config);
-  if (empty.length) throw new Error(`Required collections still empty: ${empty.join(', ')}`);
+  const empty = await emptyDefaultCollections(db, config, { ignoreDefaultUsers: true });
+  if (empty.some(name => name !== userCollectionName)) {
+    throw new Error(`Required collections still empty: ${empty.join(', ')}`);
+  }
   await jobs.deleteOne({ _id: jobId, createdAt: job.createdAt });
+  return empty.length ? 'setup' : 'restarting';
 }
 
 module.exports = { readWizard, readPendingSetup, applyCustomSetup, SetupInputError };

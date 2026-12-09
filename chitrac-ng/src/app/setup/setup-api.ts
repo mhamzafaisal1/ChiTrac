@@ -36,6 +36,7 @@ function setupPost(path: string, payload: object, timeout: number): Promise<Resp
 export interface WizardOptions<T> {
   configured: SetupStep[];
   templates: Partial<T>;
+  existing: Partial<T>;
   roles: string[];
   pending: boolean;
   planCounts?: Partial<Record<SetupStep, number>>;
@@ -48,16 +49,17 @@ export async function openCustomSetup<T>(): Promise<WizardOptions<T>> {
   throw new SetupRequestError(result?.error || 'Could not open custom setup.');
 }
 
-export async function loadDefaultConfiguration(): Promise<'seeding' | 'restarting' | 'normal'> {
+export async function loadDefaultConfiguration(): Promise<StartupMode> {
   return readApplyResult(await setupPost('defaults', {}, 45000));
 }
 
-export async function saveCustomSetup<T>(draft: T, resume: boolean): Promise<'seeding' | 'restarting' | 'normal'> {
+export async function saveCustomSetup<T>(draft: T, resume: boolean): Promise<StartupMode> {
   return readApplyResult(await setupPost('wizard/apply', resume ? { resume } : { draft }, 120000));
 }
 
-async function readApplyResult(response: Response): Promise<'seeding' | 'restarting' | 'normal'> {
+async function readApplyResult(response: Response): Promise<StartupMode> {
   const result = await response.json().catch((): null => null);
+  if (response.ok && result?.state === 'setup') return 'setup';
   if (response.status === 202 && result?.state === 'restarting') return 'restarting';
   if (response.status === 409 && result?.state === 'seeding') return 'seeding';
   if (response.status === 404 && result?.code === 'INIT_MODE_UNAVAILABLE') return 'normal';

@@ -53,8 +53,6 @@ const EMAIL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-
 export class UserManagementComponent implements OnInit {
   @Input() setupDraft?: SetupDraft<DraftUser>;
   @Input() setupRoles: string[] = [];
-  @Input() setupDefaultUsers: string[] = [];
-  protected draftDefaultPassword = false;
   private readonly settings = inject(SettingsService);
   users: ManagedUser[] = [];
   readonly displayedColumns = ['Username', 'Email', 'Level', 'Status', 'Updated', 'Actions'];
@@ -101,11 +99,10 @@ export class UserManagementComponent implements OnInit {
 
   ngOnInit(): void {
     this.userFormGroup.valueChanges.subscribe(() => {
-      if (this.draftDefaultPassword && !this.canUseDefaultPassword) this.setDefaultPassword(false);
       this.validatePasswordConfirmation();
     });
     if (this.setupDraft) {
-      this.currentPermissionLevel = 0;
+      this.currentPermissionLevel = 1;
       this.roleOptions = this.setupRoles.map((name, level) => ({ name, level }));
       this.refreshDraft();
       return;
@@ -125,11 +122,6 @@ export class UserManagementComponent implements OnInit {
     this.selectedUser = null;
   }
 
-  loadDraftDefaults(): void {
-    this.setupDraft?.loadDefaults();
-    this.refreshDraft();
-  }
-
   protected selectUser(user: ManagedUser): void {
     if (this.setupDraft) this.selectedUser = user;
     else this.editUser(user);
@@ -137,20 +129,6 @@ export class UserManagementComponent implements OnInit {
 
   private selectedDraftUser(): DraftUser | undefined {
     return this.setupDraft?.read().find(user => user.username === this.selectedUser?._id);
-  }
-
-  protected hasDefaultPassword(user: ManagedUser): boolean {
-    return this.setupDraft?.read().some(row => row.username === user._id && row.usesDefaultPassword) ?? false;
-  }
-
-  protected get canUseDefaultPassword(): boolean {
-    return Boolean(this.setupDraft && this.setupDefaultUsers.includes(this.userFormGroup.controls.username.value?.trim() ?? ''));
-  }
-
-  protected setDefaultPassword(enabled: boolean): void {
-    this.draftDefaultPassword = enabled;
-    if (enabled) this.userFormGroup.patchValue({ password: '', confirmPassword: '' }, { emitEvent: false });
-    this.configurePasswordValidators(!enabled && !this.selectedDraftUser()?.password);
   }
 
   loadUsers(): void {
@@ -184,12 +162,11 @@ export class UserManagementComponent implements OnInit {
   }
 
   private resetUserForm(): void {
-    this.draftDefaultPassword = false;
     this.configurePasswordValidators(true);
     this.userFormGroup.reset({
       username: '',
       email: '',
-      role: this.getRoleForLevel(this.currentPermissionLevel),
+      role: this.getRoleForLevel(this.setupDraft ? this.setupRoles.length - 1 : this.currentPermissionLevel),
       active: true,
       password: '',
       confirmPassword: ''
@@ -208,7 +185,6 @@ export class UserManagementComponent implements OnInit {
       password: '',
       confirmPassword: ''
     });
-    if (this.setupDraft) this.setDefaultPassword(Boolean(this.selectedDraftUser()?.usesDefaultPassword));
     this.openUserDialog();
   }
 
@@ -246,7 +222,7 @@ export class UserManagementComponent implements OnInit {
         email: payload.email,
         role: payload.role ?? '',
         active: payload.active !== false,
-        ...(this.draftDefaultPassword ? { usesDefaultPassword: true } : { password: payload.password || previous?.password }),
+        password: payload.password || previous?.password,
       };
       this.setupDraft.save(previous ?? null, next);
       this.closeUserDialog();

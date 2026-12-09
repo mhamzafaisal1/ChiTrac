@@ -69,12 +69,12 @@
             <app-shift-settings [setupDraft]="shiftDraft" (draftEditorChanged)="editorOpen = $event" />
           }
           @case ('user') {
-            <app-user-management [setupDraft]="userDraft" [setupRoles]="options.roles" [setupDefaultUsers]="defaultUsernames" />
+            <app-user-management [setupDraft]="userDraft" [setupRoles]="options.roles" />
           }
         }
 
         @if (step.key === 'user' && !canAdvance('user')) {
-          <p class="step-notice">Include an active {{ options.roles[0] }} and choose a default or custom password for every account.</p>
+          <p class="step-notice">Add at least one active site user and set a password for each account.</p>
         }
         @if (error) { <p class="notice step-notice" role="alert">{{ error }}</p> }
       </section>

@@ -33,7 +33,6 @@
         <span class="status" [class.inactive]="user.active === false">
           {{ user.active === false ? 'Inactive' : 'Active' }}
         </span>
-        @if (hasDefaultPassword(user)) { <span class="draft-password-status">Uses default password</span> }
       </ng-template>
 
       <ng-template #userActions let-user>
@@ -50,7 +49,6 @@
       </ng-template>
       @if (setupDraft; as draft) {
         <div class="draft-actions">
-          <button type="button" mat-flat-button [disabled]="!draft.canLoadDefaults" (click)="loadDraftDefaults()">Load Defaults</button>
           <button type="button" mat-flat-button [disabled]="draft.locked()" (click)="newUser()"><mat-icon>add</mat-icon>New User</button>
           <button type="button" mat-flat-button [disabled]="!selectedUser || draft.locked()" (click)="selectedUser && editUser(selectedUser)"><mat-icon>edit</mat-icon>Edit User</button>
           <button type="button" mat-flat-button [disabled]="!selectedUser || draft.locked()" (click)="selectedUser && deleteUser(selectedUser)"><mat-icon>delete</mat-icon>Delete User</button>
@@ -88,10 +86,6 @@
           <mat-error *ngIf="userFormGroup.get('role')?.hasError('required')">Role is required</mat-error>
         </mat-form-field>
 
-        @if (canUseDefaultPassword) {
-          <mat-slide-toggle [checked]="draftDefaultPassword" (change)="setDefaultPassword($event.checked)">Use default password</mat-slide-toggle>
-        }
-        @if (!draftDefaultPassword) {
         <mat-form-field appearance="outline">
           <mat-label>{{ selectedUser ? 'New Password (optional)' : 'Password' }}</mat-label>
           <input matInput type="password" formControlName="password" autocomplete="new-password" maxlength="64">
@@ -106,7 +100,6 @@
           <mat-error *ngIf="userFormGroup.get('confirmPassword')?.hasError('required')">Confirm the password</mat-error>
           <mat-error *ngIf="userFormGroup.get('confirmPassword')?.hasError('passwordMismatch')">Passwords do not match</mat-error>
         </mat-form-field>
-        }
 
         <div class="password-reset-action" *ngIf="selectedUser && !setupDraft">
           <button
