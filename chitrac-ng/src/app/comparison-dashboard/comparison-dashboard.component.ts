@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { WizardProgressComponent } from '../components/wizard-progress/wizard-progress.component';
 import { TimeframePickerComponent, TimeframeSelection, TimeframePickerMode } from '../components/timeframe-picker/timeframe-picker.component';
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -65,13 +66,25 @@ interface WizardSnapshot {
     MatInputModule,
     MatProgressSpinnerModule,
     MatSelectModule,
-    ComparisonResultsComponent
+    ComparisonResultsComponent,
+    WizardProgressComponent
   ],
   templateUrl: './comparison-dashboard.component.html',
   styleUrls: ['./comparison-dashboard.component.scss']
 })
 export class ComparisonDashboardComponent implements OnInit, OnDestroy {
+  readonly wizardSteps: readonly { key: WizardStep; label: string }[] = [
+    { key: 'chooseType', label: 'Type' },
+    { key: 'chooseEntities', label: 'Selections' },
+    { key: 'chooseTimeframes', label: 'Timeframe' },
+    { key: 'results', label: 'Results' }
+  ];
+  readonly progressSteps = this.wizardSteps.map(({ label }) => label);
   step: WizardStep = 'chooseType';
+
+  get progressIndex(): number {
+    return this.wizardSteps.findIndex(({ key }) => key === this.step);
+  }
   entityType: ComparisonEntityType | null = null;
   options: ComparisonOption[] = [];
   machines: ComparisonOption[] = [];

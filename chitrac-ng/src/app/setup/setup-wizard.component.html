@@ -1,6 +1,6 @@
-<main class="wizard" aria-labelledby="wizard-title">
-  <section class="wizard-panel" [class.wizard-settings]="options && !isReview" [attr.aria-busy]="busy">
-    @if (!options) {
+<main class="wizard" [class.wizard-active]="options !== null" [attr.aria-busy]="busy" aria-labelledby="wizard-title">
+  @if (!options) {
+    <section class="wizard-panel">
       <h1 id="wizard-title" tabindex="-1">Configure ChiTrac</h1>
       @if (busy) { <p role="status">Loading setup options…</p> }
       @if (error) { <p class="notice" role="alert">{{ error }}</p> }
@@ -8,24 +8,32 @@
         <button type="button" mat-button (click)="exit()" [disabled]="busy">Back</button>
         @if (!busy) { <button type="button" mat-flat-button (click)="loadOptions()">Try again</button> }
       </div>
-    } @else {
-      <nav class="wizard-toolbar" aria-label="Setup wizard navigation">
-        <ol class="wizard-progress" aria-label="Setup progress">
-          @for (section of steps; track section.key; let index = $index) {
-            <li [attr.aria-current]="stepIndex === index ? 'step' : null" [class.completed]="stepIndex > index">{{ section.label }}</li>
-          }
-          <li [attr.aria-current]="isReview ? 'step' : null">Review</li>
-        </ol>
+    </section>
+  } @else {
+    <div class="wizard-chrome">
+      <header class="wizard-toolbar">
+        <h1 id="wizard-title" tabindex="-1">
+          Configure ChiTrac<span class="visually-hidden"> — {{ isReview ? 'Review configuration' : step.label }}</span>
+        </h1>
         <div class="actions step-navigation">
-          <button type="button" mat-button (click)="options.pending || !stepIndex ? exit() : goTo(stepIndex - 1)" [disabled]="busy || editorOpen">Back</button>
+          <button type="button" mat-stroked-button (click)="options.pending || !stepIndex ? exit() : goTo(stepIndex - 1)" [disabled]="busy || editorOpen">
+            <mat-icon aria-hidden="true">arrow_back</mat-icon>
+            <span>Back</span>
+          </button>
           @if (!isReview) {
-            <button type="button" mat-flat-button (click)="goTo(stepIndex + 1)" [disabled]="busy || editorOpen || !canAdvance(step.key)">{{ step.key === 'user' ? 'Review' : 'Next' }}</button>
+            <button type="button" mat-flat-button (click)="goTo(stepIndex + 1)" [disabled]="busy || editorOpen || !canAdvance(step.key)">
+              <span>{{ step.key === 'user' ? 'Review' : 'Next' }}</span>
+              <mat-icon iconPositionEnd aria-hidden="true">arrow_forward</mat-icon>
+            </button>
           }
         </div>
-      </nav>
+      </header>
+      <app-wizard-progress [steps]="progressSteps" [currentIndex]="stepIndex" label="Setup progress" />
+    </div>
 
-      @if (isReview) {
-        <h1 id="wizard-title" tabindex="-1">Review configuration</h1>
+    @if (isReview) {
+      <section class="wizard-panel review-panel" aria-labelledby="setup-review-title">
+        <h2 id="setup-review-title">Review configuration</h2>
         @if (options.pending) {
           <p>The previous save stopped. Retry to finish applying the confirmed configuration and restart ChiTrac.</p>
         } @else {
@@ -46,8 +54,9 @@
         <div class="actions">
           <button type="button" mat-flat-button (click)="submit()" [disabled]="busy">{{ busy ? 'Saving configuration…' : options.pending ? 'Retry save and restart' : 'Save and restart' }}</button>
         </div>
-      } @else {
-        <h1 id="wizard-title" tabindex="-1" class="visually-hidden">{{ step.label }}</h1>
+      </section>
+    } @else {
+      <section class="wizard-settings" [attr.aria-label]="step.label">
         @if (isConfigured(step.key)) {
           <p class="notice step-notice">This site already has {{ step.label.toLowerCase() }} configured. Setup will keep the existing records.</p>
         }
@@ -68,7 +77,7 @@
           <p class="step-notice">Include an active {{ options.roles[0] }} and choose a default or custom password for every account.</p>
         }
         @if (error) { <p class="notice step-notice" role="alert">{{ error }}</p> }
-      }
+      </section>
     }
-  </section>
+  }
 </main>
