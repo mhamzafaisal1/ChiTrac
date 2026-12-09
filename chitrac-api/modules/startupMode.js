@@ -1,4 +1,4 @@
-const { emptySetupCollections, initializeConfigCollections } = require('./initializeConfigCollections');
+const { emptySetupCollections, ensureDefaultUsers, initializeConfigCollections } = require('./initializeConfigCollections');
 
 const FORCE_CLOSE_AFTER_MS = 5000;
 
@@ -11,9 +11,11 @@ async function startForConfigurationState({
   startNormal,
   findEmptyCollections = emptySetupCollections,
   hasPendingSetup = async () => false,
+  seedDefaultUsers = ensureDefaultUsers,
   seedSystemCollections = (db, config) => initializeConfigCollections(db, config, { systemOnly: true }),
 }) {
   const [emptyCollections, pending] = await Promise.all([findEmptyCollections(db, config), hasPendingSetup(db)]);
+  await seedDefaultUsers(db, config);
   // A saved plan may already own writes to status and alarms.
   if (!pending) await seedSystemCollections(db, config);
   if (emptyCollections.length || pending) {

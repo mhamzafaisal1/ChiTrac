@@ -286,7 +286,7 @@ module.exports = function(server) {
         .toArray();
       res.json({
         users: users.map(sanitizeUser),
-        roles: getRoleOptions()
+        roles: getRoleOptions().filter(role => canManagePermissionLevel(req.authUser, role.level))
       });
     } catch (error) {
       logger?.error?.('Error fetching users:', error);

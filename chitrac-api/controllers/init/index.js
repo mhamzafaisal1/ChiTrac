@@ -1,5 +1,5 @@
 const express = require('express');
-const { emptyDefaultCollections, initializeConfigCollections } = require('../../modules/initializeConfigCollections');
+const { collectionNames, emptyDefaultCollections, initializeConfigCollections } = require('../../modules/initializeConfigCollections');
 const { applyCustomSetup, readPendingSetup, readWizard, SetupInputError } = require('../../modules/customConfigurationSetup');
 
 module.exports = function createInitController({ db, config, logger }, restart) {
@@ -47,7 +47,11 @@ module.exports = function createInitController({ db, config, logger }, restart) 
 
       state = 'seeding';
       try {
-        await action(req);
+        const result = await action(req);
+        if (result === 'setup') {
+          state = 'setup';
+          return res.json({ state });
+        }
       } catch (error) {
         state = 'setup';
         if (error instanceof SetupInputError) {
@@ -71,8 +75,11 @@ module.exports = function createInitController({ db, config, logger }, restart) 
     await initializeConfigCollections(db, config, {
       onResult: row => logger.info(`${row.collection}: ${row.status} (${row.count} documents)`),
     });
-    const remaining = await emptyDefaultCollections(db, config);
-    if (remaining.length) throw new Error(`Required collections still empty: ${remaining.join(', ')}`);
+    const remaining = await emptyDefaultCollections(db, config, { ignoreDefaultUsers: true });
+    if (remaining.some(name => name !== collectionNames(config).userCollectionName)) {
+      throw new Error(`Required collections still empty: ${remaining.join(', ')}`);
+    }
+    return remaining.length ? 'setup' : 'restarting';
   }, 'Could not finish loading defaults. Check the server log and try again.'));
 
   router.post('/wizard/apply', requireSetupJson, express.json({ limit: '1mb' }), safelyApply(

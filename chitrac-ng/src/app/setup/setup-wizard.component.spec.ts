@@ -89,37 +89,12 @@ describe('SetupWizardComponent', () => {
     tick(20);
   }));
 
-  it('shows safe default-user markers and uses the usual limits for custom passwords', fakeAsync(() => {
-    const user = { username: 'root', role: 'Root', active: true, usesDefaultPassword: true };
-    fetchSpy.and.callFake(() => response(200, {
-      templates: { user: [user] }, roles: ['Root'], configured: ['machine', 'item', 'operator', 'shift'], pending: false,
-    }));
-    open();
-    for (let index = 0; index < 4; index++) click('Next');
-    click('Load Defaults');
-    tick(100);
-    fixture.detectChanges();
-    expect(root().textContent).toContain('Uses default password');
-    const edit = root().querySelector<HTMLButtonElement>('[aria-label="Edit root"]')!;
-    edit.click();
-    fixture.detectChanges();
-    tick();
-    const dialog = document.querySelector('mat-dialog-container')!;
-    expect(dialog.querySelector('input[formcontrolname="password"]')).toBeNull();
-    dialog.querySelector<HTMLButtonElement>('mat-slide-toggle button[role="switch"]')!.click();
-    fixture.detectChanges();
-    const password = dialog.querySelector<HTMLInputElement>('input[formcontrolname="password"]')!;
-    expect(password.maxLength).toBe(64);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    tick(20);
-  }));
-
   it('shows populated steps read-only and starts a missing Users step blank', fakeAsync(() => {
-    const user = { username: 'root', role: 'Root', active: true, usesDefaultPassword: true };
+    const user = { username: 'site-user', role: 'User', active: true, password: 'site-password' };
     fetchSpy.and.callFake((url: string) => url.endsWith('/open')
       ? response(200, {
-        configured: ['machine', 'item', 'operator', 'shift'], roles: ['Root'], pending: false,
-        templates: { user: [user] },
+        configured: ['machine', 'item', 'operator', 'shift'], roles: ['Root', 'User'], pending: false,
+        templates: {},
         existing: {
           machine: [template],
           item: [{ id: 1, name: 'Site item', active: true }],
@@ -138,12 +113,28 @@ describe('SetupWizardComponent', () => {
     }
     expect(root().textContent).toContain('No users found.');
     expect(findButton('Review')?.disabled).toBeTrue();
-    click('Load Defaults');
+    expect(findButton('Load Defaults')).toBeUndefined();
+    click('New User');
+    const dialog = document.querySelector('mat-dialog-container')!;
+    const fill = (field: string, value: string) => {
+      const input = dialog.querySelector<HTMLInputElement>('input[formcontrolname="' + field + '"]')!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    fill('username', user.username);
+    fill('password', user.password);
+    fill('confirmPassword', user.password);
+    expect(dialog.querySelector<HTMLInputElement>('input[formcontrolname="password"]')!.maxLength).toBe(64);
+    expect(dialog.querySelector('mat-select')?.textContent).toContain('User');
+    dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    tick();
+    fixture.detectChanges();
     click('Review');
     click('Save and restart');
     const [, init] = fetchSpy.calls.mostRecent().args as [string, RequestInit];
     expect(JSON.parse(String(init.body)).draft).toEqual({
-      machine: [], item: [], operator: [], shift: [], user: [user],
+      machine: [], item: [], operator: [], shift: [], user: [{ ...user, email: '' }],
     });
     tick(20);
   }));

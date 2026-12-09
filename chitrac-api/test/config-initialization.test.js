@@ -8,7 +8,7 @@ const { once } = require('node:events');
 const express = require('express');
 const defaults = require('../defaults');
 const createInitController = require('../controllers/init');
-const { emptyDefaultCollections, initializeConfigCollections, ensureCollection } = require('../modules/initializeConfigCollections');
+const { emptyDefaultCollections, initializeConfigCollections, ensureCollection, ensureDefaultUsers } = require('../modules/initializeConfigCollections');
 const { main, runInitialization, safeErrorMessage } = require('../scripts/init-config');
 const { startForConfigurationState } = require('../modules/startupMode');
 
@@ -26,7 +26,22 @@ function memoryDb(seed = {}) {
     collection(name) {
       return {
         estimatedDocumentCount: async () => (rows.get(name) || []).length,
-        findOne: async () => rows.get(name)?.[0] ?? null,
+        async findOne(filter = {}) {
+          const username = filter['local.username'];
+          return (rows.get(name) || []).find(row => !username || (username instanceof RegExp
+            ? username.test(row.local?.username ?? '')
+            : !!row.local?.username && !username.$nin.some(pattern => pattern.test(row.local.username)))) ?? null;
+        },
+        async updateOne(filter, update) {
+          const existing = (rows.get(name) || []).find(row => String(row._id) === String(filter._id));
+          if (existing) {
+            if (update.$set) Object.assign(existing, update.$set);
+            return;
+          }
+          if (!update.$setOnInsert) return;
+          writes.push({ operation: 'upsert', name });
+          rows.get(name).push({ _id: filter._id, ...update.$setOnInsert });
+        },
         find: () => ({ toArray: async () => structuredClone(rows.get(name) || []) }),
         async insertMany(documents) {
           writes.push({ operation: 'insert', name });
@@ -86,8 +101,23 @@ test('startup seeds empty status and alarms and gates setup only on user-managed
   db.writes.length = 0;
   assert.equal(await run(), 'setup');
   assert.deepEqual(modes, ['normal', ['config-user']]);
-  assert.deepEqual(db.writes, []);
-  assert.deepEqual(db.rows.get('config-user'), []);
+  assert.ok(db.writes.every(write => write.name === 'config-user'));
+  assert.deepEqual(db.rows.get('config-user').map(row => row.local.username), ['hfaisal', 'rivaniszyn', 'root']);
+});
+
+test('boot restores missing built-ins without changing passwords, active flags, or permission levels', async () => {
+  const db = memoryDb({ 'config-user': [
+    { _id: 'a', role: 'user', active: false, local: { username: 'HFAISAL', password: 'existing' }, permissions: { level: 0 } },
+    { _id: 'b', role: 'manager', local: { username: 'rivaniszyn', password: 'other' }, permissions: { level: 2 } },
+  ] });
+  await ensureDefaultUsers(db);
+  await ensureDefaultUsers(db);
+  const [hamza, rob, root] = db.rows.get('config-user');
+  assert.deepEqual(hamza, { _id: 'a', role: 'root', active: false, local: { username: 'HFAISAL', password: 'existing' }, permissions: { level: 0 } });
+  assert.deepEqual(rob, { _id: 'b', role: 'manager', local: { username: 'rivaniszyn', password: 'other' }, permissions: { level: 2 } });
+  assert.equal(root.local.username, 'root');
+  assert.equal(root.permissions.level, 0);
+  assert.equal(db.rows.get('config-user').length, 3);
 });
 
 test('setup lets database read failures propagate instead of treating them as an empty database', async () => {
@@ -151,9 +181,10 @@ test('init controller waits for setup success and serializes duplicate requests'
   assert.equal((await post()).status, 409);
   releaseInsert();
   const result = await pending;
-  assert.equal(result.status, 202);
-  assert.deepEqual(await result.json(), { state: 'restarting' });
-  assert.equal(restarts, 1);
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { state: 'setup' });
+  assert.equal(restarts, 0);
+  db.rows.get('config-user').push({ local: { username: 'site-user' } });
   assert.equal((await post()).status, 202);
   assert.equal(restarts, 1);
   assert.deepEqual(await emptyDefaultCollections(db), []);

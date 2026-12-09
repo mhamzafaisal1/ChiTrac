@@ -47,7 +47,6 @@ export class SetupWizardComponent implements OnInit {
   protected readonly shiftDraft = this.collection('shift');
   protected readonly userDraft = this.collection('user');
   protected options: WizardOptions<WizardDraft> | null = null;
-  protected defaultUsernames: string[] = [];
   protected error = '';
   protected busy = false;
   protected stepIndex = 0;
@@ -84,7 +83,6 @@ export class SetupWizardComponent implements OnInit {
 
   private updateOptions(options: WizardOptions<WizardDraft>): void {
     this.options = options;
-    this.defaultUsernames = options.templates.user?.map(user => user.username) ?? [];
     if (options.pending) {
       this.draft.user = [];
       this.stepIndex = this.steps.length;
@@ -107,8 +105,8 @@ export class SetupWizardComponent implements OnInit {
   protected canAdvance(step: SetupStep): boolean {
     if (this.isConfigured(step)) return true;
     if (step !== 'user') return this.draft[step].length > 0;
-    return this.draft.user.some(user => user.active && user.role === this.options?.roles[0]) &&
-      this.draft.user.every(user => user.usesDefaultPassword || this.validPassword(user.password));
+    return this.draft.user.some(user => user.active) &&
+      this.draft.user.every(user => this.validPassword(user.password));
   }
 
   private validPassword(password?: string): boolean {
@@ -127,7 +125,13 @@ export class SetupWizardComponent implements OnInit {
     this.busy = true;
     this.error = '';
     try {
-      this.accepted.emit(await saveCustomSetup(this.draft, options.pending));
+      const result = await saveCustomSetup(this.draft, options.pending);
+      if (result === 'setup') {
+        this.updateOptions(await openCustomSetup<WizardDraft>());
+        if (!this.options?.pending) this.stepIndex = this.steps.findIndex(step => step.key === 'user');
+      } else {
+        this.accepted.emit(result);
+      }
     } catch (error) {
       this.error = error instanceof Error ? error.message : 'Could not save the configuration.';
       if (error instanceof SetupRequestError && error.step) {

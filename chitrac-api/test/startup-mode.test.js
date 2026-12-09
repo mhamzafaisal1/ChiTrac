@@ -13,6 +13,7 @@ function startup(emptyByCall) {
       if (result instanceof Error) throw result;
       return result;
     },
+    seedDefaultUsers: async () => {},
     seedSystemCollections: async () => { calls.push(['seed']); },
     startSetup: async empty => { calls.push(['setup', empty]); },
     startNormal: async () => { calls.push(['normal']); },

@@ -1,9 +1,20 @@
+const { createHash } = require('node:crypto');
 const defaults = require('../defaults');
 const { cloneDefaultDocuments } = require('../defaults/utils');
 const { initializeAlarms } = require('./initializeAlarms');
 
 const SETUP_DOCUMENT_KEYS = ['machine', 'item', 'operator', 'shift', 'user'];
 const DEFAULT_DOCUMENT_KEYS = ['machine', 'item', 'status', 'operator', 'shift', 'user'];
+const defaultUsernames = defaults.user.map(user => user.local.username.toLowerCase());
+const defaultUsernamePatterns = defaultUsernames.map(username => new RegExp(`^${username}$`, 'i'));
+
+function isDefaultUsername(username) {
+  return typeof username === 'string' && defaultUsernames.includes(username.trim().toLowerCase());
+}
+
+function siteUserFilter() {
+  return { 'local.username': { $type: 'string', $ne: '', $nin: defaultUsernamePatterns } };
+}
 
 const DEFAULT_COLLECTION_NAMES = Object.freeze({
   machineCollectionName: 'config-machine',
@@ -42,21 +53,44 @@ function collectionNames(config) {
   return names;
 }
 
-async function findEmptyCollections(db, config, keys) {
+async function findEmptyCollections(db, config, keys, ignoreDefaultUsers = false) {
   const names = collectionNames(config);
   const collections = keys.map(key => names[`${key}CollectionName`]);
-  const documents = await Promise.all(collections.map(name =>
-    db.collection(name).findOne({}, { projection: { _id: 1 } })));
+  const documents = await Promise.all(collections.map(name => db.collection(name).findOne(
+    ignoreDefaultUsers && name === names.userCollectionName ? siteUserFilter() : {},
+    { projection: { _id: 1 } }
+  )));
   return collections.filter((_, index) => documents[index] === null);
 }
 
 function emptySetupCollections(db, config = {}) {
-  return findEmptyCollections(db, config, SETUP_DOCUMENT_KEYS);
+  return findEmptyCollections(db, config, SETUP_DOCUMENT_KEYS, true);
 }
 
-function emptyDefaultCollections(db, config = {}) {
+function emptyDefaultCollections(db, config = {}, { ignoreDefaultUsers = false } = {}) {
   // Maintenance shifts have no defaults, and legacy faults are a migration source.
-  return findEmptyCollections(db, config, [...DEFAULT_DOCUMENT_KEYS, 'alarm']);
+  return findEmptyCollections(db, config, [...DEFAULT_DOCUMENT_KEYS, 'alarm'], ignoreDefaultUsers);
+}
+
+async function ensureDefaultUsers(db, config = {}) {
+  const { ObjectId } = require('mongodb');
+  const collection = await ensureCollection(db, collectionNames(config).userCollectionName);
+  for (const [index, document] of cloneDefaultDocuments(defaults.user).entries()) {
+    const username = document.local.username;
+    const identity = { 'local.username': defaultUsernamePatterns[index] };
+    const existing = await collection.findOne(identity, { projection: { permissions: 1, role: 1 } });
+    if (existing) {
+      if (username !== 'root' && existing.permissions?.level === 0 && existing.role !== 'root') {
+        await collection.updateOne({ ...identity, _id: existing._id, 'permissions.level': 0 },
+          { $set: { role: 'root' } });
+      }
+      continue;
+    }
+
+    // Use a stable ID so concurrent server starts cannot insert duplicate built-ins.
+    const key = createHash('sha256').update(`chitrac-default-user:${username}`).digest('hex').slice(0, 24);
+    await collection.updateOne({ _id: new ObjectId(key) }, { $setOnInsert: document }, { upsert: true });
+  }
 }
 
 // Pure database initialization shared by first-run setup and the standalone CLI.
@@ -106,5 +140,5 @@ async function initializeConfigCollections(db, config = {}, { systemOnly = false
 
 module.exports = {
   collectionNames, emptySetupCollections, emptyDefaultCollections, initializeConfigCollections,
-  ensureCollection, DEFAULT_COLLECTION_NAMES, SETUP_DOCUMENT_KEYS,
+  ensureCollection, ensureDefaultUsers, isDefaultUsername, siteUserFilter, DEFAULT_COLLECTION_NAMES, SETUP_DOCUMENT_KEYS,
 };

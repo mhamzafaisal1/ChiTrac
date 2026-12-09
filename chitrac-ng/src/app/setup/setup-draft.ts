@@ -10,7 +10,6 @@ export type DraftUser = {
   role: string;
   active: boolean;
   password?: string;
-  usesDefaultPassword?: boolean;
 };
 
 /** Data operations for a Settings view when it is hosted inside first-run setup. */

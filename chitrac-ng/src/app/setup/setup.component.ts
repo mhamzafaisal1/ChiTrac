@@ -52,6 +52,10 @@ export class SetupComponent implements OnInit, OnDestroy {
         return;
       }
       this.mode.set(result);
+      if (result === 'setup') {
+        this.wizardOpen = true;
+        return;
+      }
       await this.waitForStartup();
     } catch (error) {
       // A restart or a lost response can interrupt the POST after the server accepted it.

@@ -18,7 +18,10 @@ function memoryDb(initial = {}) {
     collection(name) {
       return {
         async findOne(filter) {
-          const rows = records.get(name) || [];
+          let rows = records.get(name) || [];
+          const username = filter['local.username'];
+          if (username?.$nin) rows = rows.filter(row => row.local?.username &&
+            !username.$nin.some(pattern => pattern.test(row.local.username)));
           if (filter._id?.$nin) return rows.find(row => !filter._id.$nin.some(id => String(id) === String(row._id))) ?? null;
           if (filter._id) return rows.find(row => row._id === filter._id) ?? null;
           return rows[0] ?? null;
@@ -41,10 +44,12 @@ function memoryDb(initial = {}) {
 }
 
 const config = { userPermissionsLevels };
+const siteUser = { username: 'site-user', role: userPermissionsLevels[1], active: true, password: 'local7' };
 
 test('setup requires five-digit machine serials and accepts a machine without a type', async () => {
   const db = memoryDb();
   const { templates } = await readWizard(db, config);
+  templates.user = [{ ...siteUser }];
   const machine = templates.machine[0];
   const serial = machine.id;
   delete machine.type;
@@ -67,9 +72,8 @@ test('loads only safe browser templates and applies them without changing a popu
   assert.equal(wizard.templates.item, undefined);
   assert.deepEqual(wizard.existing.item, siteItems);
   assert.equal(wizard.existing.user, undefined);
-  assert.deepEqual(wizard.templates.user, ['hfaisal', 'rivaniszyn', 'root'].map(username => ({
-    username, role: userPermissionsLevels[0], active: true, usesDefaultPassword: true,
-  })));
+  assert.equal(wizard.templates.user, undefined);
+  wizard.templates.user = [{ ...siteUser }];
   assert.deepEqual([...db.records.keys()], ['config-item']);
   wizard.templates.item = [{ id: 20, name: 'Ignore changes to existing collection' }];
   await applyCustomSetup(db, config, wizard.templates, false);
@@ -79,10 +83,9 @@ test('loads only safe browser templates and applies them without changing a popu
   assert.ok(db.records.get('config-shift')[0].timestamps.start instanceof Date);
   assert.ok(db.records.get('config-alarm').length);
   assert.ok(db.records.get('config-status').length);
-  for (const user of db.records.get('config-user')) {
-    assert.equal(user.permissions.level, 0);
-    assert.equal(user.local.password, defaults.user.find(preset => preset.local.username === user.local.username).local.password);
-  }
+  const [user] = db.records.get('config-user');
+  assert.equal(user.permissions.level, 1);
+  assert.ok(await bcrypt.compare(siteUser.password, user.local.password));
   assert.deepEqual(db.records.get('config-operator').find(operator => operator.id === 0).name, defaults.operator.find(operator => operator.id === 0).name);
   assert.equal(await readPendingSetup(db), null);
 });
@@ -90,7 +93,7 @@ test('loads only safe browser templates and applies them without changing a popu
 test('rejects an invalid draft before writes and resumes a partial write with the same document IDs', async () => {
   const db = memoryDb();
   const { templates } = await readWizard(db, config);
-  templates.user[0].usesDefaultPassword = false;
+  templates.user = [{ ...siteUser }];
   templates.user[0].password = 'short';
   await assert.rejects(applyCustomSetup(db, config, templates, false), { step: 'user' });
   templates.user[0].password = 'x'.repeat(65);
@@ -98,6 +101,7 @@ test('rejects an invalid draft before writes and resumes a partial write with th
   assert.equal(db.records.size, 0);
   const password = 'local7';
   templates.user[0].password = password;
+  db.records.set('config-user', [{ _id: 'built-in-root', local: { username: 'root' }, permissions: { level: 0 } }]);
   db.failCollection = 'config-status';
   await assert.rejects(applyCustomSetup(db, config, templates, false), /partial database write/);
   const plan = await readPendingSetup(db);
@@ -106,7 +110,7 @@ test('rejects an invalid draft before writes and resumes a partial write with th
   const wizard = await readWizard(db, config);
   assert.equal(wizard.pending, true);
   assert.deepEqual(wizard.existing, {});
-  assert.equal(wizard.planCounts.user, 3);
+  assert.equal(wizard.planCounts.user, 1);
   assert.deepEqual(wizard.templates, {});
   assert.doesNotMatch(JSON.stringify(wizard), /password/i);
   const [status] = db.records.get('config-status');
@@ -114,13 +118,14 @@ test('rejects an invalid draft before writes and resumes a partial write with th
   await applyCustomSetup(db, config, undefined, true);
   assert.equal(db.records.get('config-status')[0]._id, status._id);
   assert.equal(db.records.get('config-status').length, plan.collections.find(entry => entry.name === 'config-status').documents.length);
-  assert.ok(await bcrypt.compare(password, db.records.get('config-user')[0].local.password));
+  assert.ok(await bcrypt.compare(password, db.records.get('config-user').find(row => row.local.username === siteUser.username).local.password));
   assert.equal(await readPendingSetup(db), null);
 });
 
-test('rejects a short operator ID, an altered reserved operator, and default-password impersonation', async () => {
+test('rejects invalid operator identities and reserved built-in usernames', async () => {
   const db = memoryDb();
   const { templates } = await readWizard(db, config);
+  templates.user = [{ ...siteUser }];
   const reserved = templates.operator.find(operator => operator.id === 0);
   const actualName = reserved.name;
   reserved.name = { first: 'Site', surname: 'Operator' };
@@ -129,8 +134,8 @@ test('rejects a short operator ID, an altered reserved operator, and default-pas
   await assert.rejects(applyCustomSetup(db, config, templates, false), /Operator IDs must be at least 100000/);
   reserved.id = 0;
   reserved.name = actualName;
-  templates.user[0].username = 'unbundled-admin';
-  await assert.rejects(applyCustomSetup(db, config, templates, false), /Only bundled setup accounts/);
+  templates.user[0].username = 'ROOT';
+  await assert.rejects(applyCustomSetup(db, config, templates, false), /username is reserved/);
   assert.equal(db.records.size, 0);
 });
 
@@ -139,6 +144,7 @@ test('startup stays in setup while a saved setup plan is pending', async () => {
   await db.collection('system-setup-job').insertOne({ _id: 'custom-configuration' });
   assert.equal(await startForConfigurationState({
     db, config, findEmptyCollections: async () => [], hasPendingSetup: readPendingSetup,
+    seedDefaultUsers: async () => {},
     seedSystemCollections: async () => assert.fail('Pending setup owns the system collection writes'),
     startSetup: async () => {}, startNormal: async () => assert.fail('Pending setup must stay in setup mode'),
   }), 'setup');
@@ -149,15 +155,32 @@ test('wizard shows saved shift times and only safe fields for existing users', a
     'config-shift': [{ id: 1, name: 'Day', timestamps: {
       start: '2026-12-09T14:00:00Z', end: '2026-12-09T22:00:00Z',
     } }],
-    'config-user': [{ active: true, local: { username: 'site-admin', password: 'hashed-value' },
-      permissions: { level: 0 }, token: 'private-token' }],
+    'config-user': [
+      { active: true, local: { username: 'site-root' }, permissions: { level: 0 } },
+      { active: true, local: { username: 'hfaisal' }, permissions: { level: 3 } },
+      { active: true, local: { username: 'site-user', password: 'hashed-value' }, permissions: { level: 1 }, token: 'private-token' },
+    ],
   });
   const wizard = await readWizard(db, config);
   assert.deepEqual(wizard.configured, ['shift', 'user']);
   assert.deepEqual(wizard.existing.shift[0].startTime, { hour: 8, minute: 0 });
   assert.deepEqual(wizard.existing.shift[0].breaks, []);
-  assert.deepEqual(wizard.existing.user, [{ username: 'site-admin', role: userPermissionsLevels[0], active: true }]);
+  assert.deepEqual(wizard.existing.user, [{ username: 'site-user', role: userPermissionsLevels[1], active: true }]);
   assert.doesNotMatch(JSON.stringify(wizard.existing), /hashed-value|private-token/);
+});
+
+test('resumes an older built-in-only plan without duplicating root or leaving setup stuck', async () => {
+  const existingRoot = { _id: 'built-in-root', local: { username: 'root' }, permissions: { level: 0 } };
+  const db = memoryDb({
+    'config-machine': [{}], 'config-item': [{}], 'config-operator': [{}], 'config-shift': [{}],
+    'config-status': [{}], 'config-alarm': [{}], 'config-user': [existingRoot],
+    'system-setup-job': [{ _id: 'custom-configuration', collections: [{
+      name: 'config-user', documents: [{ _id: 'old-planned-root', local: { username: 'root' } }],
+    }] }],
+  });
+  assert.equal(await applyCustomSetup(db, config, undefined, true), 'setup');
+  assert.deepEqual(db.records.get('config-user'), [existingRoot]);
+  assert.equal(await readPendingSetup(db), null);
 });
 
 test('custom setup opens without a code and rejects cross-origin browser writes', async t => {
