@@ -23,6 +23,7 @@ const {
   lookupMergedTime,
 } = require("../../utils/faultTimeSummary");
 const config = require("../../modules/config");
+const { parseShiftComparison, buildShiftComparison } = require('../../utils/shiftComparisonReport');
 const { reportShiftMiddleware } = require('../../utils/reportShiftFilter');
 const { buildShiftScopedSessionWindows } = require('../../utils/shiftWindows');
 
@@ -157,6 +158,19 @@ module.exports = function (server) {
     } catch (err) {
       logger.error("[shifts] list failed", err);
       res.status(500).json({ error: "Failed to list shifts" });
+    }
+  });
+
+  router.post('/analytics/shift-comparison', async (req, res) => {
+    const request = parseShiftComparison(req.body);
+    if (!request) {
+      return res.status(400).json({ error: 'Select 2–5 distinct machines or operators and 2–90 calendar days.' });
+    }
+    try {
+      res.json(await buildShiftComparison(db, logger, config, request));
+    } catch (error) {
+      logger.error('[shift-comparison] report failed', error);
+      res.status(500).json({ error: 'Could not run the shift comparison report.' });
     }
   });
 

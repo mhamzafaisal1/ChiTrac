@@ -1,0 +1,24 @@
+<div class="dialog-title">
+  <h2 mat-dialog-title>{{ date | date:'EEEE, MMMM d, y':'UTC' }}</h2>
+  <button mat-icon-button mat-dialog-close type="button" aria-label="Close day comparison">
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+<mat-dialog-content>
+  <div class="dialog-filters">
+    <mat-button-toggle-group aria-label="Comparison period" [value]="scope" (change)="selectScope($event.value)">
+      <mat-button-toggle value="all">All day</mat-button-toggle>
+      <mat-button-toggle value="shift" [disabled]="!data.day.shifts.length">One shift</mat-button-toggle>
+    </mat-button-toggle-group>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Shift</mat-label>
+      <mat-select [disabled]="scope !== 'shift'" [value]="shiftId" (selectionChange)="selectShift($event.value)">
+        @for (shift of data.day.shifts; track shift.id) {
+          <mat-option [value]="shift.id">{{ shift.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    @if (!data.day.shifts.length) { <span>No shifts scheduled for this day.</span> }
+  </div>
+  <app-comparison-results [resultColumns]="results.columns" [polarChartData]="results.chart" />
+</mat-dialog-content>

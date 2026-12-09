@@ -1,11 +1,12 @@
 const { ObjectId } = require('mongodb');
 const config = require('../modules/config');
 
-function sessionShiftFilter(shiftId, { includeUntagged = false } = {}) {
+function sessionShiftFilter(shiftId, { includeUntagged = false, shiftAlias } = {}) {
   if (!shiftId) return {};
   const id = String(shiftId);
   const candidates = ObjectId.isValid(id) ? [id, new ObjectId(id)] : [id];
   if (!includeUntagged) return { 'shift._id': { $in: candidates } };
+  if (shiftAlias != null) candidates.push(shiftAlias, String(shiftAlias));
   // Callers opting in must also clip sessions to the selected shift's time windows.
   return {
     $or: [

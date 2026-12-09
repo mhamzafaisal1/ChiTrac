@@ -560,7 +560,9 @@ async function getOperatorMachineStateTimeByOperatorId(db, config, operatorIds, 
     .find({
       ...overlapQuery(start, end),
       "operators.id": { $in: ids },
-      $and: [sessionShiftFilter(options.shiftId, { includeUntagged: options.includeUntaggedShift === true })],
+      $and: [sessionShiftFilter(options.shiftId, {
+        includeUntagged: options.includeUntaggedShift === true, shiftAlias: options.shiftAlias,
+      })],
     })
     .project({ _id: 0, type: 1, status: 1, operators: 1, timestamps: 1 })
     .toArray();

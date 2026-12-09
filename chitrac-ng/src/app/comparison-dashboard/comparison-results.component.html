@@ -1,0 +1,40 @@
+<section *ngIf="polarChartData" class="polar-comparison-section">
+      <app-polar-chart
+        [data]="polarChartData"
+        [maxValue]="polarChartData.percentMax"
+        title="Metric Comparison"
+        axisDirection="counterclockwise">
+      </app-polar-chart>
+      <p class="chart-scale-note">Total Count is scaled to the highest count in this comparison.</p>
+    </section>
+
+    <div class="comparison-columns">
+      <article *ngFor="let column of resultColumns; let first = first" class="comparison-column">
+        <h2>{{ column.title }}</h2>
+        <p>{{ column.subtitle }}</p>
+        <p *ngIf="resultColumns.length > 2" class="comparison-reference">
+          {{ first ? 'Baseline' : 'Differences vs ' + resultColumns[0].title }}
+        </p>
+        <p *ngIf="!column.rawData">No data for this timeframe.</p>
+        <table *ngIf="column.rawData">
+          <tbody>
+            <tr *ngFor="let row of column.rows">
+              <th scope="row">{{ row.label }}</th>
+              <td>
+                <div class="metric-values">
+                  <span class="metric-value">{{ row.value }}</span>
+                  <span
+                    *ngIf="row.delta"
+                    class="difference-indicator"
+                    [class.positive]="row.delta.direction === 'up'"
+                    [class.negative]="row.delta.direction === 'down'">
+                    <mat-icon>{{ row.delta.icon }}</mat-icon>
+                    <span>{{ row.delta.display }}</span>
+                  </span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </article>
+    </div>

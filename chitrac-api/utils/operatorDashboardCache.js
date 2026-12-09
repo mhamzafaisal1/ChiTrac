@@ -60,7 +60,7 @@ function operatorNameFromRecord(record) {
 }
 
 async function buildOperatorSummaryRows(db, config, records, activeShifts, requestStart, requestEnd, options = {}) {
-  const operatorTickerMap = await buildOperatorTickerMap(db, config);
+  const operatorTickerMap = options.comparisonOnly ? new Map() : await buildOperatorTickerMap(db, config);
   const operatorIds = records.map((record) => record.operatorId).filter((id) => id && id !== -1);
   const sessionTimeByOperatorId = await getOperatorMachineStateTimeByOperatorId(
     db,
@@ -209,6 +209,8 @@ async function buildOperatorSummaryRows(db, config, records, activeShifts, reque
     delete operatorData.breakTimeMs;
     return operatorData;
   });
+
+  if (options.comparisonOnly) return results;
 
   const MIN_RUNTIME_TO_SHOW_MS = 3600000;
   return results.filter((operatorData) => {
