@@ -10,6 +10,7 @@ const defaults = require('../defaults');
 const createInitController = require('../controllers/init');
 const { emptyDefaultCollections, initializeConfigCollections, ensureCollection } = require('../modules/initializeConfigCollections');
 const { main, runInitialization, safeErrorMessage } = require('../scripts/init-config');
+const { startForConfigurationState } = require('../modules/startupMode');
 
 function memoryDb(seed = {}) {
   const rows = new Map(Object.entries(structuredClone(seed)));
@@ -60,6 +61,33 @@ test('setup detects missing or empty default-backed collections without writing'
   db.rows.set('config-user', []);
   db.rows.delete('config-site-machine');
   assert.deepEqual(await emptyDefaultCollections(db, config), ['config-site-machine', 'config-user']);
+});
+
+test('startup seeds empty status and alarms and gates setup only on user-managed collections', async () => {
+  const db = memoryDb({
+    'config-machine': [{ id: 90001 }], 'config-item': [{ id: 1 }],
+    'config-operator': [{ id: 100001 }], 'config-shift': [{ id: 1 }],
+    'config-user': [{ local: { username: 'site-admin' } }],
+    'config-status': [], 'config-alarm': [],
+    'config-fault': [{ id: 321, name: 'Legacy alarm' }],
+  });
+  const modes = [];
+  const run = () => startForConfigurationState({
+    db, config: {},
+    startSetup: async empty => modes.push(empty),
+    startNormal: async () => modes.push('normal'),
+  });
+  assert.equal(await run(), 'normal');
+  assert.ok(db.rows.get('config-status').length);
+  assert.deepEqual(db.rows.get('config-alarm'), [{ id: 321, name: 'Legacy alarm', fault: true, stop: true }]);
+  assert.deepEqual(db.rows.get('config-shift-maintenance'), []);
+
+  db.rows.set('config-user', []);
+  db.writes.length = 0;
+  assert.equal(await run(), 'setup');
+  assert.deepEqual(modes, ['normal', ['config-user']]);
+  assert.deepEqual(db.writes, []);
+  assert.deepEqual(db.rows.get('config-user'), []);
 });
 
 test('setup lets database read failures propagate instead of treating them as an empty database', async () => {

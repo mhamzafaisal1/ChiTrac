@@ -1,19 +1,21 @@
-const { emptyDefaultCollections } = require('./initializeConfigCollections');
+const { emptySetupCollections, initializeConfigCollections } = require('./initializeConfigCollections');
 
 const FORCE_CLOSE_AFTER_MS = 5000;
 
-// Starts setup mode when any default-backed configuration collection is empty,
-// otherwise the normal API. Database read errors propagate so startup fails
-// loudly instead of treating an unreachable database as an empty one.
+// Start setup for missing user-managed configuration or to resume a saved plan.
+// Database errors propagate rather than appearing as missing configuration.
 async function startForConfigurationState({
   db,
   config,
   startSetup,
   startNormal,
-  findEmptyCollections = emptyDefaultCollections,
+  findEmptyCollections = emptySetupCollections,
   hasPendingSetup = async () => false,
+  seedSystemCollections = (db, config) => initializeConfigCollections(db, config, { systemOnly: true }),
 }) {
   const [emptyCollections, pending] = await Promise.all([findEmptyCollections(db, config), hasPendingSetup(db)]);
+  // A saved plan may already own writes to status and alarms.
+  if (!pending) await seedSystemCollections(db, config);
   if (emptyCollections.length || pending) {
     await startSetup(emptyCollections);
     return 'setup';

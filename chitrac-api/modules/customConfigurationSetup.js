@@ -8,11 +8,19 @@ const defaults = require('../defaults');
 const { cloneDefaultDocuments } = require('../defaults/utils');
 const { stampInit, stampInactive } = require('../schemas/timestampsSchema').utils;
 const { SYSTEM_TIMEZONE } = require('../utils/time');
-const { collectionNames, emptyDefaultCollections, ensureCollection } = require('./initializeConfigCollections');
+const { collectionNames, emptySetupCollections, emptyDefaultCollections, ensureCollection, SETUP_DOCUMENT_KEYS: steps } = require('./initializeConfigCollections');
+const { getTimeComponentsFromTimestamp } = require('../utils/shiftTimeComponents');
 const { isValidPasswordLength, passwordLengthError } = require('./passwordPolicy');
 const { MIN_MACHINE_SERIAL } = require('../schemas/machine');
 
-const steps = ['machine', 'item', 'operator', 'shift', 'user'];
+const existingFields = {
+  machine: ['id', 'name', 'ipAddress', 'lanes', 'stations', 'type', 'polled', 'simulated', 'active'],
+  item: ['id', 'name', 'standard', 'active', 'photo'],
+  operator: ['id', 'code', 'name', 'active'],
+  shift: ['id', 'name', 'active', 'activeDays', 'startTime', 'endTime', 'timestamps.start', 'timestamps.end',
+    'breaks.active', 'breaks.startTime', 'breaks.endTime', 'breaks.timestamps.start', 'breaks.timestamps.end'],
+  user: ['local.username', 'permissions.level', 'active'],
+};
 const setupUsernames = ['hfaisal', 'rivaniszyn', 'root'];
 const setupUsers = new Map(defaults.user.filter(user => setupUsernames.includes(user.local.username))
   .map(user => [user.local.username, user]));
@@ -41,30 +49,38 @@ function readPendingSetup(db) {
   return db.collection(jobCollection).findOne({ _id: jobId });
 }
 
-function localTime(date) {
-  const value = DateTime.fromJSDate(date, { zone: SYSTEM_TIMEZONE });
-  return { hour: value.hour, minute: value.minute };
-}
-
 function shiftTemplate(row) {
   const { timestamps, breaks, ...fields } = row;
   return {
     ...fields,
-    startTime: localTime(timestamps.start),
-    endTime: localTime(timestamps.end),
-    breaks: breaks.map(entry => ({
+    startTime: getTimeComponentsFromTimestamp(timestamps?.start) ?? fields.startTime,
+    endTime: getTimeComponentsFromTimestamp(timestamps?.end) ?? fields.endTime,
+    breaks: (Array.isArray(breaks) ? breaks : []).map(entry => ({
       active: entry.active !== false,
-      startTime: localTime(entry.timestamps.start),
-      endTime: localTime(entry.timestamps.end),
+      startTime: getTimeComponentsFromTimestamp(entry.timestamps?.start) ?? entry.startTime,
+      endTime: getTimeComponentsFromTimestamp(entry.timestamps?.end) ?? entry.endTime,
     })),
   };
 }
 
+async function readExistingRows(db, name, step, roles) {
+  const projection = Object.fromEntries(existingFields[step].map(field => [field, 1]));
+  const rows = await db.collection(name).find({}, { projection }).toArray();
+  if (step === 'shift') return rows.map(shiftTemplate);
+  if (step === 'user') return rows.map(user => ({
+    username: user.local?.username ?? user.username,
+    role: roles[user.permissions?.level] ?? 'Unknown',
+    active: user.active !== false,
+  }));
+  return rows;
+}
+
 async function readWizard(db, config) {
   const names = collectionNames(config);
-  const [empty, pending] = await Promise.all([emptyDefaultCollections(db, config), readPendingSetup(db)]);
+  const [empty, pending] = await Promise.all([emptySetupCollections(db, config), readPendingSetup(db)]);
   const roles = config.userPermissionsLevels;
   const templates = {};
+  const existing = {};
   const configured = [];
   const planCounts = {};
   for (const step of steps) {
@@ -77,6 +93,7 @@ async function readWizard(db, config) {
     }
     if (!empty.includes(name)) {
       configured.push(step);
+      existing[step] = await readExistingRows(db, name, step, roles);
       continue;
     }
     if (step === 'user') {
@@ -91,7 +108,7 @@ async function readWizard(db, config) {
     const rows = cloneDefaultDocuments(defaults[step]);
     templates[step] = step === 'shift' ? rows.map(shiftTemplate) : rows.map(({ timestamps, ...row }) => row);
   }
-  return { configured, templates, roles, pending: Boolean(pending), planCounts };
+  return { configured, templates, existing, roles, pending: Boolean(pending), planCounts };
 }
 
 function timestampFields(active, now) {

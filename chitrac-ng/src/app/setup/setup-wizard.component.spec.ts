@@ -114,6 +114,40 @@ describe('SetupWizardComponent', () => {
     tick(20);
   }));
 
+  it('shows populated steps read-only and starts a missing Users step blank', fakeAsync(() => {
+    const user = { username: 'root', role: 'Root', active: true, usesDefaultPassword: true };
+    fetchSpy.and.callFake((url: string) => url.endsWith('/open')
+      ? response(200, {
+        configured: ['machine', 'item', 'operator', 'shift'], roles: ['Root'], pending: false,
+        templates: { user: [user] },
+        existing: {
+          machine: [template],
+          item: [{ id: 1, name: 'Site item', active: true }],
+          operator: [{ id: 100001, name: 'Site operator', active: true }],
+          shift: [{ id: 1, name: 'Site shift', active: true, activeDays: [1], breaks: [],
+            startTime: { hour: 8, minute: 0 }, endTime: { hour: 16, minute: 0 } }],
+        }
+      })
+      : response(202, { state: 'restarting' }));
+
+    open();
+    for (const name of ['Washer', 'Site item', 'Site operator', 'Site shift']) {
+      expect(root().textContent).toContain(name);
+      expect(findButton('Load Defaults')?.disabled).toBeTrue();
+      click('Next');
+    }
+    expect(root().textContent).toContain('No users found.');
+    expect(findButton('Review')?.disabled).toBeTrue();
+    click('Load Defaults');
+    click('Review');
+    click('Save and restart');
+    const [, init] = fetchSpy.calls.mostRecent().args as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).draft).toEqual({
+      machine: [], item: [], operator: [], shift: [], user: [user],
+    });
+    tick(20);
+  }));
+
   it('opens a confirmed plan in Review and retries it without a new draft', fakeAsync(() => {
     fetchSpy.and.callFake((url: string) => url.endsWith('/open')
       ? response(200, { configured: ['item', 'operator', 'shift'], planCounts: { machine: 1, user: 3 }, templates: {}, roles: ['Root'], pending: true })
