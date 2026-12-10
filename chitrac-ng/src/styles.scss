@@ -249,6 +249,14 @@ html.symbol-font-loading .material-symbols-outlined {
 
 
 html, body { height: 100%; }
+
+@media (max-width: 760px), (orientation: landscape) and (max-width: 959.98px) and (pointer: coarse) {
+  html {
+    // Scale rem-based text while respecting the browser's default font size.
+    font-size: 95%;
+  }
+}
+
 body { margin: 0; font-family: 'Montserrat', Arial, sans-serif; }
 a {text-decoration: none; color:inherit;}
 

@@ -375,3 +375,13 @@
     max-width: 90px;
   }
 }
+@media (orientation: landscape) and (max-width: 760px),
+       (orientation: landscape) and (max-width: 959.98px) and (pointer: coarse) {
+  .main-toolbar .toolbar-title {
+    display: none;
+  }
+
+  .main-toolbar .toolbar-brand:not(:has(.menu-button)) {
+    display: none;
+  }
+}
