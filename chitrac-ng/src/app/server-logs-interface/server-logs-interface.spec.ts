@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
 import { of } from 'rxjs';
 import { TimeframePickerComponent } from '../components/timeframe-picker/timeframe-picker.component';
 import { PercentBreakpointService } from '../services/percent-breakpoint.service';
@@ -62,5 +64,40 @@ describe('Server Logs timeframe', () => {
     page.loadMore();
     expect(getServerLogs.calls.mostRecent().args[0]).toEqual({ ...filtered, skip: page.pageSize });
     expect(page.rows.map(row => row._fullLog)).toEqual([serverLog, nextLog]);
+  });
+
+  it('applies the selected Filter alongside the existing criteria and keeps it on the next page', async () => {
+    const getServerLogs = jasmine.createSpy('getServerLogs').and.returnValue(of({
+      logs: [],
+      pagination: { total: 200, hasMore: true },
+    }));
+    TestBed.configureTestingModule({
+      imports: [ServerLogsInterfaceComponent],
+      providers: [
+        provideNoopAnimations(),
+        { provide: ServerLogsService, useValue: { getServerLogs } },
+        { provide: ShiftService, useValue: { getActiveShifts: () => of({ shifts: [] }) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ServerLogsInterfaceComponent);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    page.selectedService = 'server-api';
+    page.selectedLevel = 'http';
+    page.loadMore();
+
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const select = await loader.getHarness(MatSelectHarness.with({ selector: '.preset-filter mat-select' }));
+    await select.clickOptions({ text: 'Errors' });
+    const errors = getServerLogs.calls.mostRecent().args[0];
+    expect(errors).toEqual(jasmine.objectContaining({ filter: 'errors', service: 'server-api', level: 'http', skip: 0 }));
+    expect(page.currentPage).toBe(0);
+    page.loadMore();
+    expect(getServerLogs.calls.mostRecent().args[0]).toEqual({ ...errors, skip: page.pageSize });
+
+    await select.clickOptions({ text: 'Tokenized Requests' });
+    expect(getServerLogs.calls.mostRecent().args[0]).toEqual({ ...errors, filter: 'tokenized-requests' });
+    await select.clickOptions({ text: 'All Logs' });
+    expect(getServerLogs.calls.mostRecent().args[0]).toEqual({ ...errors, filter: undefined });
   });
 });

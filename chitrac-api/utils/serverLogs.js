@@ -1,7 +1,19 @@
 const timestampsSchema = require('../schemas/timestampsSchema');
 const { sanitizeLogValue } = require('./logSanitizer');
 
-function serverLogQuery({ start, end, level, service } = {}) {
+const logFilters = {
+  errors: { $and: [{ $or: [{ level: 'error' }, { 'request.status': { $gte: 400, $lt: 600 } }] }] },
+  'tokenized-requests': {
+    'authentication.result': 'verified',
+    'authentication.tokenId': { $type: 'string' },
+  },
+};
+
+function isServerLogFilter(value) {
+  return typeof value === 'string' && Object.hasOwn(logFilters, value);
+}
+
+function serverLogQuery({ start, end, level, service, filter } = {}) {
   const query = {};
   if (start || end) {
     const range = {};
@@ -16,6 +28,7 @@ function serverLogQuery({ start, end, level, service } = {}) {
   }
   if (level) query.level = level;
   if (service) query.service = service === 'unknown' ? null : service;
+  if (isServerLogFilter(filter)) Object.assign(query, logFilters[filter]);
   return query;
 }
 
@@ -53,4 +66,4 @@ async function getServerLogsCount(logDb, options = {}) {
   return logDb.collection('api-http').countDocuments(serverLogQuery(options));
 }
 
-module.exports = { fetchServerLogs, getServerLogsCount, serverLogQuery, formatServerLog };
+module.exports = { fetchServerLogs, getServerLogsCount, serverLogQuery, formatServerLog, isServerLogFilter };

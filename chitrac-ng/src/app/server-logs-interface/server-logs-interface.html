@@ -17,6 +17,14 @@
       (confirmed)="applyTimeframe($event)"
     ></app-timeframe-picker>
 
+    <mat-form-field appearance="outline" class="preset-filter">
+      <mat-label>Filter</mat-label>
+      <mat-select [(ngModel)]="selectedFilter" [disabled]="isLoading" (selectionChange)="fetchLogs()">
+        <mat-option value="">All Logs</mat-option>
+        <mat-option *ngFor="let filter of logFilters" [value]="filter.value">{{ filter.label }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+
     <mat-form-field appearance="outline" class="level-filter">
       <mat-label>Log Level</mat-label>
       <mat-select [(ngModel)]="selectedLevel" [disabled]="isLoading" (selectionChange)="onLevelChange()">
