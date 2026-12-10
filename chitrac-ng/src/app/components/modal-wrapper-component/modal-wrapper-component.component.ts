@@ -31,7 +31,7 @@ export class ModalWrapperComponent implements AfterViewInit, OnDestroy {
   private observer!: MutationObserver;
   isDarkTheme: boolean = false;
   hasCarousel: boolean = false;
-  private useCarouselComponent?: UseCarouselComponent;
+  private useCarouselComponent?: CarouselComponent | UseCarouselComponent;
 
   currentTabIndex: number = 0;
 tabCount: number = 0;
@@ -78,18 +78,13 @@ private updateCarouselState(): void {
       });
     }
 
-    if (componentRef.instance instanceof CarouselComponent) {
+    if (instance instanceof CarouselComponent || instance instanceof UseCarouselComponent) {
       this.hasCarousel = true;
-      this.useCarouselComponent = componentRef.instance as any;
+      this.useCarouselComponent = instance;
+      this.dialogRef.addPanelClass('carousel-detail-dialog');
       this.updateCarouselState();
       this.cdr.detectChanges();
-    } else if (componentRef.instance instanceof UseCarouselComponent) {
-      this.hasCarousel = true;
-      this.useCarouselComponent = componentRef.instance;
-      this.updateCarouselState(); 
-      this.cdr.detectChanges();
     }
-    
   }
 
   goToPreviousTab(): void {

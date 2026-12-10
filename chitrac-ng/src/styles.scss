@@ -308,6 +308,18 @@ body.cdk-global-scrollblock {
   }
 }
 
+@media (max-width: 760px) {
+  // MatDialog sets the pane dimensions inline for desktop.
+  .cdk-overlay-pane.carousel-detail-dialog {
+    width: 98vw !important;
+    height: 98vh !important;
+    height: 98dvh !important;
+    max-width: 98vw !important;
+    max-height: 98vh !important;
+    max-height: 98dvh !important;
+  }
+}
+
 .cdk-overlay-backdrop-showing {
   backdrop-filter: blur(4px);
 }

@@ -1,4 +1,9 @@
 <div class="modal-wrapper" [ngClass]="{ 'dark': isDarkTheme, 'light': !isDarkTheme }">
+  <button *ngIf="hasCarousel" class="mobile-close" mat-icon-button type="button"
+          aria-label="Close dialog" (click)="close()">
+    <mat-icon>close</mat-icon>
+  </button>
+
   <div class="modal-content">
     <ng-container #container></ng-container>
   </div>

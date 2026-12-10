@@ -114,7 +114,43 @@
   }
   
 
- /* === Themed Scrollbars for Carousel === */
+@media (max-width: 760px) {
+  :host-context(.carousel-detail-dialog) {
+    .carousel-wrapper {
+      padding-inline: 0;
+    }
+
+    // Keep the tab strip's existing side gutters when widening its content.
+    .tabs-container mat-tab-group ::ng-deep > .mat-mdc-tab-header {
+      margin-inline: calc(2rem + 12px);
+
+      .mat-mdc-tab-header-pagination {
+        min-width: 24px;
+      }
+
+      .mat-mdc-tab {
+        padding-inline: 12px;
+      }
+    }
+  }
+}
+
+:host ::ng-deep .touch-tabs > .mat-mdc-tab-header {
+  // Scroll the header itself so browser focus brings keyboard-selected tabs into view.
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+
+  .mat-mdc-tab-label-container {
+    overflow: visible;
+  }
+
+  .mat-mdc-tab-list {
+    transform: none !important;
+  }
+}
+
+/* === Themed Scrollbars for Carousel === */
 .carousel-wrapper,
 .tabs-container,
 ::ng-deep .mat-mdc-tab-body-content {

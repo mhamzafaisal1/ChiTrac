@@ -49,15 +49,16 @@
   </mat-sidenav>
 
   <mat-sidenav-content>
-    <mat-toolbar>
-      <!-- Left: menu toggle and title -->
-      <div *ngIf="user?.username" class="menu-button" [ngClass]="{'menu-shown' : shownMenu != ''}" style="height: 100%; width:64px;">
-        <button style="margin: 12px;" (click)="toggleMenu(); $event.stopPropagation()" mat-icon-button [attr.aria-label]="shownMenu == '' ? 'Open main menu' : 'Close main menu'">
-          <mat-icon *ngIf="shownMenu == ''">apps</mat-icon>
-          <mat-icon *ngIf="shownMenu != ''">chevron_left</mat-icon>
-        </button>
-      </div>
-      <span style="margin-left: 12px"><b><a href="/">{{ systemName }}</a></b></span>
+    <mat-toolbar class="main-toolbar">
+      <span class="toolbar-brand">
+        <span *ngIf="user?.username" class="menu-button" [class.menu-shown]="shownMenu !== ''">
+          <button (click)="toggleMenu(); $event.stopPropagation()" mat-icon-button
+            [attr.aria-label]="shownMenu === '' ? 'Open main menu' : 'Close main menu'">
+            <mat-icon>{{ shownMenu === '' ? 'apps' : 'chevron_left' }}</mat-icon>
+          </button>
+        </span>
+        <span class="toolbar-title"><b><a href="/">{{ systemName }}</a></b></span>
+      </span>
 
       <span class="connection-status" [ngClass]="websocketStatus"
         (mouseenter)="enterConnectionTooltip($event)" (mousemove)="moveConnectionTooltip($event)"
@@ -102,9 +103,11 @@
           </div>
         </mat-menu>
 
-        <mat-icon class="light-icon">light_mode</mat-icon>
-        <mat-slide-toggle class="dark-toggle" aria-label="Toggle dark mode" (change)="darkModeToggle()" [checked]="isDarkMode"></mat-slide-toggle>
-        <mat-icon class="dark-icon">dark_mode</mat-icon>
+        <span class="theme-controls">
+          <mat-icon class="light-icon" aria-hidden="true">light_mode</mat-icon>
+          <mat-slide-toggle class="dark-toggle" aria-label="Toggle dark mode" (change)="darkModeToggle()" [checked]="isDarkMode"></mat-slide-toggle>
+          <mat-icon class="dark-icon" aria-hidden="true">dark_mode</mat-icon>
+        </span>
 
 
         <!-- User indicator and shared authentication popup -->

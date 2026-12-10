@@ -1,4 +1,7 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatIconModule } from '@angular/material/icon';
@@ -14,6 +17,12 @@ export class CarouselComponent {
   @Input() tabs: { label: string; component: any; componentInputs?: any }[] = [];
   @Output() indexChanged = new EventEmitter<number>();
   public selectedIndex = 0;
+
+  private readonly breakpoints = inject(BreakpointObserver);
+  protected readonly touchTabs = toSignal(
+    this.breakpoints.observe('(any-pointer: coarse)').pipe(map(result => result.matches)),
+    { initialValue: false }
+  );
 
   get tabLabels(): string[] {
     return this.tabs.map(tab => tab.label);

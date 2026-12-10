@@ -1,6 +1,7 @@
 <div class="carousel-wrapper">
   <div class="tabs-container">
-    <mat-tab-group [(selectedIndex)]="selectedIndex" (selectedIndexChange)="onTabChange($event)">
+    <mat-tab-group [(selectedIndex)]="selectedIndex" (selectedIndexChange)="onTabChange($event)"
+                   [disablePagination]="touchTabs()" [class.touch-tabs]="touchTabs()">
       <mat-tab *ngFor="let label of tabLabels; let i = index">
         <ng-template mat-tab-label>{{ label }}</ng-template>
         <ng-container *ngComponentOutlet="tabComponents[i]; inputs: tabInputs[i]"></ng-container>

@@ -68,6 +68,35 @@
   }
 }
 
+.mobile-close {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  :host-context(.carousel-detail-dialog) {
+    .modal-content {
+      padding-inline: 0;
+    }
+
+    .carousel-nav-overlay,
+    .modal-actions {
+      display: none;
+    }
+
+    .mobile-close {
+      position: absolute;
+      inset-block-start: 1.5rem;
+      inset-inline-end: 0.25rem;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+    }
+  }
+}
+
 .modal-actions {
   display: flex;
   justify-content: flex-end;
