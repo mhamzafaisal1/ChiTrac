@@ -262,22 +262,6 @@
   color: rgba(0, 0, 0, 0.87);
 }
 
-.light-icon,
-.dark-icon {
-  font-size: 20px;
-  vertical-align: middle;
-  color: var(--theme-color-primary);
-  display: flex;
-  align-items: center;
-}
-
-.theme-controls {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: inherit;
-}
-
 .toolbar-actions {
   display: flex;
   align-items: center;
@@ -287,19 +271,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-  }
-
-  .dark-toggle {
-    margin: 0 0.25rem;
-    display: flex;
-    align-items: center;
-    
-    ::ng-deep .mdc-switch {
-      --mdc-switch-selected-track-color: var(--theme-color-primary);
-      --mdc-switch-selected-handle-color: var(--theme-color-primary);
-      --mdc-switch-unselected-track-color: var(--theme-color-surface-variant);
-      --mdc-switch-unselected-handle-color: var(--theme-color-outline);
-    }
   }
 }
 
@@ -343,14 +314,6 @@
     gap: 4px;
   }
 
-  .theme-controls .light-icon,
-  .theme-controls .dark-icon {
-    width: 18px;
-    height: 18px;
-    font-size: 18px;
-  }
-
-  .toolbar-actions .dark-toggle,
   .calendar-btn,
   .user-menu-button {
     margin: 0;
