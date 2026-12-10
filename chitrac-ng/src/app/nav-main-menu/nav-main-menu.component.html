@@ -1,3 +1,6 @@
+@let themeIcon = isDarkMode ? 'light_mode' : 'dark_mode';
+@let themeAction = isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+
 <mat-sidenav-container class="sidenav-container" style="overflow: hidden !important;">
   <mat-sidenav *ngIf="user?.username" #drawer class="sidenav" fixedInViewport [attr.role]="(isHandset$ | async) ? 'dialog' : 'navigation'"
     mode="over"
@@ -28,8 +31,8 @@
         }
       }
       <button *ngIf="shownMenu === 'main'" mat-list-item type="button" (click)="darkModeToggle()">
-        <mat-icon aria-hidden="true">{{ isDarkMode ? 'light_mode' : 'dark_mode' }}</mat-icon>
-        <span>{{ isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode' }}</span>
+        <mat-icon aria-hidden="true">{{ themeIcon }}</mat-icon>
+        <span>{{ themeAction }}</span>
       </button>
       <ng-container *ngIf="shownMenu === 'productionScreens'">
         <ng-container *ngIf="productionLayouts.state$ | async as library">
@@ -106,6 +109,11 @@
             <app-date-time-modal (closeModal)="onDateTimeModalClose()" />
           </div>
         </mat-menu>
+
+        <button *ngIf="!user?.username" mat-icon-button type="button" class="portrait-theme-action"
+          [attr.aria-label]="themeAction" [attr.title]="themeAction" (click)="darkModeToggle()">
+          <mat-icon aria-hidden="true">{{ themeIcon }}</mat-icon>
+        </button>
 
         <!-- User indicator and shared authentication popup -->
         <button #loginMenuTrigger="matMenuTrigger" mat-button class="user-menu-button" type="button"
