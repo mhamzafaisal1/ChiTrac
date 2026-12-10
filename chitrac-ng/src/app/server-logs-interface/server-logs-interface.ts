@@ -7,7 +7,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { BaseTableComponent } from '../components/base-table/base-table.component';
-import { ServerLogsService, ServerLog } from '../services/server-logs.service';
+import { ServerLogsService, ServerLog, ServerLogFilter } from '../services/server-logs.service';
 import { LogDetailModalComponent } from '../components/log-detail-modal/log-detail-modal.component';
 import { TimeframePickerComponent, TimeframePickerMode, TimeframeSelection } from '../components/timeframe-picker/timeframe-picker.component';
 
@@ -35,6 +35,11 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
   timeframeMode: TimeframePickerMode = 'custom';
   selectedLevel: string = '';
   selectedService = '';
+  selectedFilter: ServerLogFilter | '' = '';
+  readonly logFilters: readonly { value: ServerLogFilter; label: string }[] = [
+    { value: 'errors', label: 'Errors' },
+    { value: 'tokenized-requests', label: 'Tokenized Requests' },
+  ];
   columns: string[] = ['Timestamp', 'Level', 'Service', 'Message', 'Hostname'];
   rows: any[] = [];
   isDarkTheme: boolean = false;
@@ -94,16 +99,7 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
     this.isLoading = true;
     this.currentPage = 0;
 
-    const options = {
-      start: this.startTime,
-      end: this.endTime,
-      level: this.selectedLevel || undefined,
-      service: this.selectedService || undefined,
-      limit: this.pageSize,
-      skip: 0
-    };
-
-    this.serverLogsService.getServerLogs(options).subscribe({
+    this.serverLogsService.getServerLogs(this.logOptions(0)).subscribe({
       next: (response) => {
         this.processLogs(response.logs);
         this.totalCount = response.pagination.total;
@@ -112,6 +108,9 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
       },
       error: (error) => {
         console.error('Error fetching server logs:', error);
+        this.rows = [];
+        this.totalCount = 0;
+        this.hasMore = false;
         this.isLoading = false;
       }
     });
@@ -125,16 +124,7 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
     this.isLoading = true;
     const nextPage = this.currentPage + 1;
 
-    const options = {
-      start: this.startTime,
-      end: this.endTime,
-      level: this.selectedLevel || undefined,
-      service: this.selectedService || undefined,
-      limit: this.pageSize,
-      skip: nextPage * this.pageSize
-    };
-
-    this.serverLogsService.getServerLogs(options).subscribe({
+    this.serverLogsService.getServerLogs(this.logOptions(nextPage * this.pageSize)).subscribe({
       next: (response) => {
         this.processLogs(response.logs, true);
         this.currentPage = nextPage;
@@ -147,6 +137,18 @@ export class ServerLogsInterfaceComponent implements OnInit, OnDestroy {
         this.isLoading = false;
       }
     });
+  }
+
+  private logOptions(skip: number) {
+    return {
+      start: this.startTime,
+      end: this.endTime,
+      level: this.selectedLevel || undefined,
+      service: this.selectedService || undefined,
+      filter: this.selectedFilter || undefined,
+      limit: this.pageSize,
+      skip
+    };
   }
 
   private processLogs(logs: ServerLog[], append = false): void {

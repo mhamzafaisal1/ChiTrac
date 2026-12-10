@@ -7,7 +7,7 @@ const { ObjectId } = require('mongodb');
 const { MongoLogTransport, createLogFormat } = require('../modules/mongoLogTransport');
 const { sanitizeLogValue } = require('../utils/logSanitizer');
 const { createRequestLoggingMiddleware } = require('../modules/requestLogging');
-const { fetchServerLogs, getServerLogsCount, serverLogQuery } = require('../utils/serverLogs');
+const { fetchServerLogs, getServerLogsCount, serverLogQuery, isServerLogFilter } = require('../utils/serverLogs');
 const { ensureLogIndexes } = require('../scripts/ensure-log-indexes');
 const schema = require('../schemas/timestampsSchema');
 
@@ -89,9 +89,17 @@ function logDb(records) {
   const get = (doc, path) => path.split('.').reduce((value, key) => value?.[key], doc);
   const matches = (doc, query) => Object.entries(query).every(([key, value]) => {
     if (key === '$or') return value.some(branch => matches(doc, branch));
+    if (key === '$and') return value.every(branch => matches(doc, branch));
     const actual = get(doc, key);
     if (value === null) return actual == null;
-    if (value && typeof value === 'object') return actual instanceof Date && Object.entries(value).every(([op, bound]) => op === '$gte' ? actual >= bound : actual <= bound);
+    if (value && typeof value === 'object') return Object.entries(value).every(([operator, bound]) => {
+      if (operator === '$type') return typeof actual === bound;
+      if (bound instanceof Date ? !(actual instanceof Date) : typeof actual !== typeof bound) return false;
+      if (operator === '$gte') return actual >= bound;
+      if (operator === '$lte') return actual <= bound;
+      if (operator === '$lt') return actual < bound;
+      assert.fail(`Unsupported query operator: ${operator}`);
+    });
     return actual === value;
   });
   return { collection: name => {
@@ -138,6 +146,35 @@ test('mixed-format logs filter/count/sort consistently before pagination and pre
   assert.equal(all[0].meta.authentication.tokenName, 'Spindle');
   assert.ok(!JSON.stringify(all).includes('secret-legacy'));
   assert.throws(() => serverLogQuery({ start: 'invalid-date' }), /Invalid/);
+});
+
+test('log filters combine with timeframe, level and service before count and pagination', async () => {
+  const day = new Date('2026-12-10');
+  const verified = { result: 'verified', tokenId: 'key-1' };
+  const db = logDb([
+    { _id: '1-error', timestamp: day, service: 'datafeed-api', level: 'error' },
+    { _id: '2-denied', timestamp: day, service: 'server-api', level: 'http', request: { status: 403 }, authentication: verified },
+    { _id: '3-server-error', timestamp: day, service: 'server-api', level: 'http', request: { status: 503 } },
+    { _id: '4-ok', timestamp: day, service: 'server-api', level: 'http', request: { status: 200 }, authentication: verified },
+    { _id: '5-bad-key', timestamp: day, service: 'server-api', level: 'http', request: { status: 401 },
+      authentication: { result: 'invalid', credentialSupplied: true } },
+    { _id: '6-jwt', timestamp: day, service: 'server-api', level: 'http', request: { status: 200 },
+      authentication: { result: 'verified', userId: 'user-1' } },
+    { _id: '7-old-error', timestamp: new Date('2026-12-09'), service: 'server-api', level: 'http', request: { status: 500 },
+      authentication: verified },
+  ]);
+  const errors = { start: day, end: day, service: 'server-api', level: 'http', filter: 'errors' };
+  const tokenized = { ...errors, filter: 'tokenized-requests' };
+  assert.equal(await getServerLogsCount(db, errors), 3);
+  assert.deepEqual((await fetchServerLogs(db, { ...errors, skip: 1, limit: 1 })).map(log => log._id), ['3-server-error']);
+  assert.equal(await getServerLogsCount(db, tokenized), 2);
+  assert.deepEqual((await fetchServerLogs(db, tokenized)).map(log => log._id), ['4-ok', '2-denied']);
+  assert.equal(await getServerLogsCount(db, { start: day, filter: 'errors' }), 4);
+  assert.ok(isServerLogFilter('errors'));
+  assert.ok(isServerLogFilter('tokenized-requests'));
+  for (const input of [['errors'], '__proto__', { errors: true }, 'unknown']) {
+    assert.equal(isServerLogFilter(input), false);
+  }
 });
 
 test('log index setup is read-only by default and apply only creates the declared indexes', async () => {

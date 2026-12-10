@@ -2754,7 +2754,7 @@ function constructor(server) {
   });
 
   // Server logs route - fetch logs from api-http collection
-  const { fetchServerLogs, getServerLogsCount } = require("../../utils/serverLogs");
+  const { fetchServerLogs, getServerLogsCount, isServerLogFilter } = require("../../utils/serverLogs");
   
   router.get("/server-logs", async (req, res) => {
     try {
@@ -2768,7 +2768,10 @@ function constructor(server) {
       const start = req.query.start ? new Date(req.query.start) : null;
       const end = req.query.end ? new Date(req.query.end) : null;
       const level = req.query.level || null;
-      const { service } = req.query;
+      const { service, filter } = req.query;
+      if (filter !== undefined && !isServerLogFilter(filter)) {
+        return res.status(400).json({ error: 'Invalid server logs filter' });
+      }
       if (service !== undefined && (typeof service !== 'string' || !/^[a-z0-9-]{1,64}$/.test(service))) {
         return res.status(400).json({ error: 'Invalid log service filter' });
       }
@@ -2779,22 +2782,10 @@ function constructor(server) {
       const safeLimit = Math.max(1, Math.min(limit, 1000));
       const safeSkip = Math.max(0, skip);
 
-      // Fetch logs and total count
+      const filters = { start, end, level, service, filter };
       const [logs, totalCount] = await Promise.all([
-        fetchServerLogs(logDb, {
-          start,
-          end,
-          level,
-          service,
-          limit: safeLimit,
-          skip: safeSkip
-        }),
-        getServerLogsCount(logDb, {
-          start,
-          end,
-          level,
-          service
-        })
+        fetchServerLogs(logDb, { ...filters, limit: safeLimit, skip: safeSkip }),
+        getServerLogsCount(logDb, filters)
       ]);
 
       res.json({

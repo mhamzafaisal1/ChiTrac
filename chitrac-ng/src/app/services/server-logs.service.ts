@@ -12,6 +12,8 @@ export interface ServerLog {
   service?: string | null;
 }
 
+export type ServerLogFilter = 'errors' | 'tokenized-requests';
+
 export interface ServerLogsResponse {
   logs: ServerLog[];
   pagination: {
@@ -35,6 +37,7 @@ export class ServerLogsService {
     end?: string;
     level?: string;
     service?: string;
+    filter?: ServerLogFilter;
     limit?: number;
     skip?: number;
   }): Observable<ServerLogsResponse> {
@@ -51,6 +54,9 @@ export class ServerLogsService {
     }
     if (options.service) {
       params = params.set('service', options.service);
+    }
+    if (options.filter) {
+      params = params.set('filter', options.filter);
     }
     if (options.limit) {
       params = params.set('limit', options.limit.toString());
