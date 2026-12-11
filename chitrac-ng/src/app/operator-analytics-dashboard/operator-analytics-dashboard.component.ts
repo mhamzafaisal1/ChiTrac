@@ -1311,12 +1311,10 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
           chartHeight: Math.max(modalChartDimensions.height - 40, 300),
           chartWidth: modalChartDimensions.width + 200,
           marginTop: 30,
-          marginRight: 180,
+          marginRight: 110,
           marginBottom: 80,
-          marginLeft: 40,
-          showLegend: true,
-          legendPosition: 'right',
-          legendWidthPx: 120
+          marginLeft: 110,
+          showLegend: false
         }
       },
       {
