@@ -4,7 +4,7 @@ const { formatDuration, SYSTEM_TIMEZONE } = require("./time");
 const { loadActiveShifts, computeShiftElapsedMs, resolveShiftProjectionWindow } = require("./shiftElapsed");
 const { getSessionDataForPartialDays } = require("./reportFunctions");
 const { getShiftSummaryRecords } = require('./shiftSummaryRecords');
-const { buildShiftScopedSessionWindows } = require('./shiftWindows');
+const { buildProductionSessionWindows, buildShiftScopedSessionWindows } = require('./shiftWindows');
 const { calendarRange, normalizeTotalsDocument } = require("./totalsSchema");
 const { getShiftTimeComponents, getShiftStartMinutes } = require("./shiftTimeComponents");
 const {
@@ -184,7 +184,9 @@ async function buildMachineSummaryRows(db, logger, config, records, activeShifts
   const faultSummariesBySerial = options.comparisonOnly ? new Map() :
     await getMachineFaultSummariesBySerial(db, config, machineSerials, requestStart, requestEnd, options);
   const downtimeSummariesBySerial = options.comparisonOnly ? new Map() :
-    await getMachineDowntimeSummariesBySerial(db, config, machineSerials, requestStart, requestEnd, options);
+    await getMachineDowntimeSummariesBySerial(db, config, machineSerials, requestStart, requestEnd, {
+      shiftWindows: buildProductionSessionWindows(activeShifts, requestStart, requestEnd),
+    });
   const configuredMachines = Array.isArray(options.configuredMachines)
     ? options.configuredMachines
     : options.comparisonOnly ? [] : await loadConfiguredMachines(db, config).catch(() => []);
@@ -513,7 +515,8 @@ async function appendConfiguredOfflineMachineRows(db, config, rows, requestStart
     config,
     missingSerials,
     requestStart,
-    requestEnd
+    requestEnd,
+    { shiftWindows: buildProductionSessionWindows(options.activeShifts || [], requestStart, requestEnd) }
   );
   const missingRows = missingMachines
     .map((machine) => {
@@ -558,7 +561,7 @@ async function buildMachineSummaryFromSessions(db, logger, config, start, end, s
     configuredMachines,
     stationCountBySerial,
   });
-  return appendConfiguredOfflineMachineRows(db, config, rows, start, end, serial, { configuredMachines });
+  return appendConfiguredOfflineMachineRows(db, config, rows, start, end, serial, { configuredMachines, activeShifts: [shiftDoc] });
 }
 
 async function buildMachineSummaryFromDailyCache(db, logger, config, options = {}) {
@@ -592,7 +595,7 @@ async function buildMachineSummaryFromDailyCache(db, logger, config, options = {
         stationCountBySerial,
       })
     : [];
-  const data = await appendConfiguredOfflineMachineRows(db, config, rows, start, end, options.serial, { configuredMachines });
+  const data = await appendConfiguredOfflineMachineRows(db, config, rows, start, end, options.serial, { configuredMachines, activeShifts });
   const projectionWindow = resolveShiftProjectionWindow(activeShifts, start, end, SYSTEM_TIMEZONE);
 
   return {
@@ -619,7 +622,7 @@ async function buildMachineSummaryFromShiftCache(db, logger, config, options) {
     shiftWindows: buildShiftScopedSessionWindows(shiftDoc, start, end),
   });
   return {
-    data: await appendConfiguredOfflineMachineRows(db, config, rows, start, end, options.serial, { configuredMachines }),
+    data: await appendConfiguredOfflineMachineRows(db, config, rows, start, end, options.serial, { configuredMachines, activeShifts: [shiftDoc] }),
     source: 'hybrid-shift',
     found: true,
     dateStr,

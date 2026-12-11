@@ -160,7 +160,7 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
       return;
     }
 
-    if (this.shouldUseCacheOnly()) {
+    if (this.cacheScope) {
       this.clearRows();
       return;
     }
@@ -175,7 +175,8 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
     this.dailyDashboardService.getDowntimeSummary(
       new Date(this.startTime).toISOString(),
       new Date(this.endTime).toISOString(),
-      machineSerial
+      machineSerial,
+      { productionOnly: true, shiftId: this.shiftId }
     )
       .pipe(takeUntil(this.destroy$))
       .subscribe({
@@ -195,12 +196,10 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
 
     this.stopCacheSubscription();
     const machineSerial = this.getMachineSerial();
-    if (machineSerial === null) return;
+    if (machineSerial === null || !this.cacheScope) return;
 
     this.websocketService.connect();
-    const scope = this.cacheScope || (this.dateTimeService.getShiftId() ? 'currentShift' : 'today');
-    const shiftId = this.shiftId ?? this.dateTimeService.getShiftId();
-    this.cacheSubscription = this.websocketService.machineDashboardData$(scope, shiftId)
+    this.cacheSubscription = this.websocketService.machineDashboardData$(this.cacheScope, this.shiftId)
       .pipe(takeUntil(this.destroy$))
       .subscribe((machineRows) => {
         const machineRow = (machineRows || []).find(
@@ -228,24 +227,6 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
     if (Array.isArray(source?.faultSummaries)) return source.faultSummaries;
     if (Array.isArray(source?.summaries)) return source.summaries;
     return null;
-  }
-
-  private shouldUseCacheOnly(): boolean {
-    if (!this.isDashboardMode()) return false;
-    if (this.dateTimeService.getLiveMode()) return true;
-    return Boolean(this.cacheScope && this.isToday(this.startTime) && this.isToday(this.endTime));
-  }
-
-  private isToday(value: string): boolean {
-    if (!value) return false;
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return false;
-    const now = new Date();
-    return (
-      date.getFullYear() === now.getFullYear() &&
-      date.getMonth() === now.getMonth() &&
-      date.getDate() === now.getDate()
-    );
   }
 
   private processRows(summaries: any[]): void {

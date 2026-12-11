@@ -173,9 +173,16 @@ getItemsSummary(start: string, end: string, serial?: number, shiftId?: string | 
 
   /** Fault report: summary across all machines by fault code (uses fault-session, no cache) */
   /** Downtime causes (fault, paused, offline) for the Downtime Pareto. */
-  getDowntimeSummary(start: string, end: string, serial?: number | null): Observable<{ context: any; summaries: any[] }> {
+  getDowntimeSummary(
+    start: string,
+    end: string,
+    serial?: number | null,
+    options?: { productionOnly: boolean; shiftId: string | null }
+  ): Observable<{ context: any; summaries: any[] }> {
     let params = new HttpParams().set('start', start).set('end', end);
     if (serial !== undefined && serial !== null) params = params.set('serial', String(serial));
+    if (options?.productionOnly) params = params.set('productionOnly', 'true');
+    if (options?.shiftId) params = params.set('shiftId', options.shiftId);
     return this.http.get<{ context: any; summaries: any[] }>(`${this.downtimeApiUrl}/analytics/summary`, { params });
   }
 

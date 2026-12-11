@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { SimpleChange } from '@angular/core';
+import { of } from 'rxjs';
 import { DowntimeParetoComponent } from './downtime-pareto.component';
 import { DailyDashboardService } from '../services/daily-dashboard.service';
 import { FaultService } from '../services/fault.service';
@@ -16,16 +18,19 @@ describe('Downtime Pareto categories', () => {
     { category: 'offline', code: -1, name: 'Offline', count: 1, totalDurationSeconds: 1800 },
   ];
 
-  function create(): DowntimeParetoComponent {
+  function create(
+    getDowntimeSummary = jasmine.createSpy('getDowntimeSummary'),
+    connect = jasmine.createSpy('connect')
+  ): DowntimeParetoComponent {
     TestBed.configureTestingModule({
       imports: [DowntimeParetoComponent],
       providers: [
-        { provide: DailyDashboardService, useValue: {} },
+        { provide: DailyDashboardService, useValue: { getDowntimeSummary } },
         { provide: FaultService, useValue: {} },
         { provide: DateTimeService, useValue: {} },
         { provide: DashboardTimeframeService, useValue: {} },
         { provide: PollingService, useValue: {} },
-        { provide: WebsocketService, useValue: {} },
+        { provide: WebsocketService, useValue: { connect } },
         { provide: ThemeService, useValue: { isDark: false } },
       ],
     });
@@ -35,6 +40,28 @@ describe('Downtime Pareto categories', () => {
 
   beforeEach(() => localStorage.removeItem(STORAGE_KEY));
   afterEach(() => localStorage.removeItem(STORAGE_KEY));
+
+  it('loads historical modal data for the selected shift without subscribing to the live cache', () => {
+    const getDowntimeSummary = jasmine.createSpy('getDowntimeSummary').and.returnValue(of({ summaries }));
+    const connect = jasmine.createSpy('connect');
+    const component = create(getDowntimeSummary, connect);
+    component.mode = 'dashboard';
+    component.machineSerial = 90001;
+    component.startTime = '2026-11-19T14:00:00.000Z';
+    component.endTime = '2026-11-19T16:00:00.000Z';
+    component.shiftId = 'selected-shift';
+
+    component.ngOnChanges({ shiftId: new SimpleChange(null, component.shiftId, true) });
+
+    expect(getDowntimeSummary).toHaveBeenCalledOnceWith(
+      component.startTime,
+      component.endTime,
+      90001,
+      { productionOnly: true, shiftId: 'selected-shift' }
+    );
+    expect(connect).not.toHaveBeenCalled();
+    expect(component.categoryTotals.paused).toBe(900);
+  });
 
   it('shows faults and paused by default, offline hidden', () => {
     const component = create();

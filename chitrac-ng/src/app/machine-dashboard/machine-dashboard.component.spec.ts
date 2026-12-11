@@ -154,9 +154,13 @@ describe('Live machine modal details', () => {
     for (const live of [true, false]) {
       dashboard.liveMode = live;
       dashboard.getDashboardCacheScope = () => 'today';
+      dashboard.dateTimeService.getLiveMode = () => live;
+      dashboard.dateTimeService.getTimeframe = () => live ? '' : 'custom';
       dashboard.dialog = { open: jasmine.createSpy().and.returnValue({ afterClosed: () => ({ subscribe() {} }) }) };
       dashboard.openMachineDetailsModal({}, 90050, detail, { width: 800, height: 500 });
       const tabs = dashboard.dialog.open.calls.mostRecent().args[1].data.componentInputs.tabData;
+      const paretoInputs = tabs.find((tab: any) => tab.label === 'Downtime Pareto').componentInputs;
+      expect(paretoInputs.cacheScope).toBe(live ? 'today' : null);
       for (const label of ['Fault Summaries', 'Fault History']) {
         const inputs = tabs.find((tab: any) => tab.label === label).componentInputs;
         expect(inputs.liveRefresh).withContext(label).toBe(live);

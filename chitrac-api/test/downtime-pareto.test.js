@@ -7,7 +7,7 @@ const {
   getMachineDowntimeSummariesBySerial,
   getMachineFaultSummariesBySerial,
 } = require('../utils/faultTimeSummary');
-const { buildDowntimeParetoPayload } = require('../utils/machineDashboardCache');
+const { buildDowntimeParetoPayload, buildMachineSummaryFromDailyCache } = require('../utils/machineDashboardCache');
 
 const at = minutes => new Date(Date.UTC(2025, 10, 25, 15, 0) + minutes * 60000);
 const config = { machineSessionCollectionName: 'session-machine' };
@@ -95,4 +95,90 @@ test('the Pareto API includes historical machines and honors a requested serial'
   assert.equal(rows[0].totalDurationSeconds, 900);
   url.searchParams.set('serial', '90050');
   assert.deepEqual((await fetchSummaries()).map(row => row.machineSerial), [90050]);
+});
+
+test('dashboard Today cache and production API exclude off-shift pauses and breaks', async (t) => {
+  const { ObjectId } = require('mongodb');
+  const shiftId = new ObjectId();
+  const shift = {
+    _id: shiftId, activeDays: [2],
+    timestamps: { start: at(10), end: at(40) },
+    breaks: [{ timestamps: { start: at(20), end: at(26) } }],
+  };
+  const otherShift = { activeDays: [2], timestamps: { start: at(50), end: at(55) } };
+  const pause = (start, end) => session(0, 'System_Paused', start, end);
+  const records = [
+    pause(0, 8), pause(9, 10), pause(9, 11),
+    pause(19, 27), pause(21, 25), pause(39, 42), pause(51, 52),
+    session(2110, 'LR Estop', 29, 30),
+  ];
+  const testConfig = {
+    ...config,
+    shiftCollectionName: 'pareto-config-shift',
+    machineCollectionName: 'pareto-config-machine',
+    stateTickerCollectionName: 'pareto-state-ticker',
+    totalsDailyCollectionName: 'pareto-totals-daily',
+  };
+  const db = {
+    collection(name) {
+      const collectionRows = {
+        [testConfig.shiftCollectionName]: [shift, otherShift],
+        [testConfig.machineCollectionName]: [{ id: 90050, name: 'Test machine' }],
+        [testConfig.totalsDailyCollectionName]: [{
+          machine: { id: 90050, name: 'Test machine' },
+          totals: { pausedTimeMs: 300000, faultTimeMs: 60000 },
+        }],
+        [testConfig.machineSessionCollectionName]: records,
+      };
+      return {
+        find: () => ({
+          project() { return this; },
+          sort() { return this; },
+          toArray: async () => collectionRows[name] || [],
+        }),
+        findOne: async ({ _id }) => shiftId.equals(_id) ? shift : null,
+      };
+    },
+  };
+
+  const cache = await buildMachineSummaryFromDailyCache(db, null, testConfig, { start: at(0), end: at(60) });
+  const row = cache.data.find((machine) => machine.machine.serial === 90050);
+  assert.equal(row.metrics.pausedTime.total, 300000);
+  assert.deepEqual(row.downtimePareto.categories.paused, { totalDurationSeconds: 300, totalCount: 4 });
+  assert.equal(row.downtimePareto.categories.fault.totalDurationSeconds, 60);
+
+  const app = express();
+  app.use('/api/downtime', downtimeRoutes({ db, config: testConfig, logger: console }));
+  const listener = await new Promise((resolve, reject) => {
+    const server = app.listen(0, '127.0.0.1', () => resolve(server));
+    server.once('error', reject);
+  });
+  t.after(() => new Promise(resolve => listener.close(resolve)));
+  const url = new URL('/api/downtime/analytics/summary', `http://127.0.0.1:${listener.address().port}`);
+  url.search = new URLSearchParams({ start: at(0).toISOString(), end: at(60).toISOString(), serial: '90050' });
+  const fetchPaused = async () => {
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    return (await response.json()).categories.paused;
+  };
+  assert.deepEqual(await fetchPaused(), { totalDurationSeconds: 1620, totalCount: 7 });
+  url.searchParams.set('productionOnly', 'true');
+  assert.deepEqual(await fetchPaused(), row.downtimePareto.categories.paused);
+  url.searchParams.set('shiftId', String(shiftId));
+  assert.deepEqual(await fetchPaused(), { totalDurationSeconds: 240, totalCount: 3 });
+});
+
+test('production windows carry overnight shifts across midnight without double-counting overlap', () => {
+  const { buildProductionSessionWindows, durationInWindows } = require('../utils/shiftWindows');
+  const date = (iso) => new Date(iso);
+  const shift = {
+    activeDays: [2],
+    timestamps: { start: date('2025-11-25T22:00:00-06:00'), end: date('2025-11-26T06:00:00-06:00') },
+    breaks: [{ startTime: { hour: 0, minute: 15 }, endTime: { hour: 0, minute: 30 } }],
+  };
+  const start = date('2025-11-26T00:00:00-06:00');
+  const end = date('2025-11-26T01:00:00-06:00');
+  assert.equal(durationInWindows(start, end, buildProductionSessionWindows([shift, shift], start, end)), 45 * 60000);
+  assert.deepEqual(buildProductionSessionWindows([shift], date('2025-11-26T07:00:00-06:00'), date('2025-11-26T08:00:00-06:00')), []);
+  assert.equal(buildProductionSessionWindows([], start, end), undefined);
 });

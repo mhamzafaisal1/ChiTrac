@@ -2100,7 +2100,7 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
           // Downtime causes include paused/offline; faultData is fault-only, so it
           // is not a valid stand-in. Without it the tab loads the downtime API.
           preloadedData: machineData?.downtimePareto ?? null,
-          cacheScope: dashboardCacheScope,
+          cacheScope: this.shouldUseWebsocketDashboardData() ? dashboardCacheScope : null,
           shiftId: dashboardShiftId,
         },
       },
