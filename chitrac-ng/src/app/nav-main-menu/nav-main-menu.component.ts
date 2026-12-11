@@ -36,18 +36,18 @@ import { ProductionLayoutReference } from '../services/production-layout.models'
 import { ProductionScreenNavigationService } from '../services/production-screen-navigation.service';
 
 const left = [
-  query(':enter, :leave', style({ position: 'absolute', width: '15em' })),
+  query(':enter, :leave', style({ position: 'absolute', width: '100%' })),
   group([
-    query(':enter', [style({ transform: 'translateX(-15em)' }), animate('.3s ease-out', style({ transform: 'translateX(0%)' }))]),
-    query(':leave', [style({ transform: 'translateX(0%)' }), animate('.3s ease-out', style({ transform: 'translateX(15em)' }))]),
+    query(':enter', [style({ transform: 'translateX(-100%)' }), animate('.3s ease-out', style({ transform: 'translateX(0%)' }))]),
+    query(':leave', [style({ transform: 'translateX(0%)' }), animate('.3s ease-out', style({ transform: 'translateX(100%)' }))]),
   ]),
 ];
 
 const right = [
-  query(':enter, :leave', style({ position: 'absolute' })),
+  query(':enter, :leave', style({ position: 'absolute', width: '100%' })),
   group([
-    query(':enter', [style({ transform: 'translateX(15em)' }), animate('.3s ease-out', style({ transform: 'translateX(0%)' }))]),
-    query(':leave', [style({ transform: 'translateX(0%)' }), animate('.3s ease-out', style({ transform: 'translateX(-15em)' }))]),
+    query(':enter', [style({ transform: 'translateX(100%)' }), animate('.3s ease-out', style({ transform: 'translateX(0%)' }))]),
+    query(':leave', [style({ transform: 'translateX(0%)' }), animate('.3s ease-out', style({ transform: 'translateX(-100%)' }))]),
   ]),
 ];
 
@@ -76,8 +76,8 @@ const right = [
             transition(':decrement', left),
         ]),
         trigger('menuSwap', [
-            transition(':enter', [style({ transform: 'translateX(-15em)', position: 'absolute' }), animate('.3s ease-out', style({ transform: 'translateX(0%)', position: 'absolute' }))]),
-            transition(':leave', [style({ transform: 'translateX(0%)', position: 'absolute' }), animate('.3s ease-out', style({ transform: 'translateX(-15em)', position: 'absolute' }))])
+            transition(':enter', [style({ transform: 'translateX(-100%)', position: 'absolute', width: '100%' }), animate('.3s ease-out', style({ transform: 'translateX(0%)', position: 'absolute', width: '100%' }))]),
+            transition(':leave', [style({ transform: 'translateX(0%)', position: 'absolute', width: '100%' }), animate('.3s ease-out', style({ transform: 'translateX(-100%)', position: 'absolute', width: '100%' }))])
         ])
     ]
 })

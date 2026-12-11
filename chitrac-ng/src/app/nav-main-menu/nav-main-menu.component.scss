@@ -4,6 +4,13 @@
   background-color: var(--sg-color-blue-gray-light-250);
 }
 
+@media (max-width: 760px),
+       (orientation: landscape) and (max-width: 959.98px) and (pointer: coarse) {
+  .sidenav {
+    width: min(14.25rem, 90vw);
+  }
+}
+
 .sidenav-container {
   height: 100%;
   
