@@ -1,3 +1,5 @@
+@use '../../styles/detail-dialog-breakpoints' as detail-dialog;
+
 :host {
     display: flex;
     flex-direction: column;
@@ -114,7 +116,7 @@
   }
   
 
-@media (max-width: 760px) {
+@include detail-dialog.compact-detail-dialog {
   :host-context(.carousel-detail-dialog) {
     .carousel-wrapper {
       padding-inline: 0;

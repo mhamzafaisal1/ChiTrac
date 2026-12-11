@@ -1,3 +1,5 @@
+@use '../../styles/detail-dialog-breakpoints' as detail-dialog;
+
 :host {
   display: block;
   width: 100%;
@@ -73,7 +75,7 @@
   display: none;
 }
 
-@media (max-width: 760px) {
+@include detail-dialog.compact-detail-dialog {
   :host-context(.carousel-detail-dialog) {
     .modal-content {
       padding-inline: 0;
@@ -100,9 +102,9 @@
 
 @media (width < 600px) {
   :host-context(.carousel-detail-dialog) {
-    // Keep the selected tab and chart dimensions while the viewport changes.
+    // Keep the selected tab mounted while hiding the entire detail view.
     .modal-content {
-      visibility: hidden;
+      display: none;
     }
 
     .rotation-hint {
