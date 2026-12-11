@@ -74,6 +74,24 @@ export function haveSameColumns(previous: string[] = [], current: string[] = [])
   return previous.length === current.length && previous.every((column, index) => column === current[index]);
 }
 
+const modalLandscapeHeaderLabels: Readonly<Record<string, string>> = {
+  Operator: 'Name',
+  'Item Name': 'Item',
+  'Worked Time': 'Worked',
+  'Total Count': 'Count',
+  'Misfeed Count': 'Misfeed',
+  'Total Misfeeds': 'Misfeed',
+  'Total Runtime': 'Run',
+  'Total Sessions': 'Sessions',
+  Efficiency: 'Eff%',
+  Standard: 'Std',
+  'Session Start': 'Start',
+  'Session End': 'End',
+  'Fault Type': 'Fault',
+  'Total Duration': 'Duration',
+  'Start Time': 'Start',
+};
+
 let nextTooltipId = 0;
 
 @Component({
@@ -110,6 +128,7 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
   @Input() getCellClass: ((value: any, column: string) => string) | null = null;
   @Input() responsiveHiddenColumns: { [breakpoint: number]: string[] } = {};
   @Input() landscapeHeaderLabels: Readonly<Record<string, string>> = {};
+  @Input() compactModalHeaders = false;
   @Input() columnTooltips: { [column: string]: string } = {};
   @Input() getCellTooltip: ((row: any, column: string) => string) | null = null;
   @Input() enableToolbar = true;
@@ -204,6 +223,7 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
       'cellTemplates',
       'columnTooltips',
       'landscapeHeaderLabels',
+      'compactModalHeaders',
       'mixedValueColumns',
       'disableSorting',
       'responsiveHiddenColumns',
@@ -484,7 +504,8 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
       headerComponentParams: {
         innerHeaderComponent: BaseTableHeaderComponent,
         innerHeaderComponentParams: {
-          landscapeLabel: this.landscapeHeaderLabels[column],
+          landscapeLabel: this.landscapeHeaderLabels[column]
+            ?? (this.compactModalHeaders ? modalLandscapeHeaderLabels[column] : undefined),
           editMode: this.columnEditMode,
           reorderOnly: this.columnReorderOnly,
           toggleable: this.isColumnToggleable(column),

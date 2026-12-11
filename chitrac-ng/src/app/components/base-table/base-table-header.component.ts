@@ -97,7 +97,8 @@ interface BaseTableHeaderParams extends IHeaderParams {
     }
 
     @media (orientation: landscape) and (max-width: 760px),
-           (orientation: landscape) and (max-width: 959.98px) and (pointer: coarse) {
+           (orientation: landscape) and (max-width: 959.98px) and (pointer: coarse),
+           (orientation: landscape) and (max-width: 1024px) and (max-height: 600px) {
       .has-landscape-label {
         position: absolute;
         width: 1px;

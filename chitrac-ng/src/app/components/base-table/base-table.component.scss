@@ -277,6 +277,20 @@
   }
 }
 
+@media (orientation: landscape) and (max-width: 760px),
+       (orientation: landscape) and (max-width: 959.98px) and (pointer: coarse),
+       (orientation: landscape) and (max-width: 1024px) and (max-height: 600px) {
+  :host ::ng-deep .compact-modal-headers .ag-header-cell {
+    padding-inline: 8px;
+    font-size: 12px;
+
+    .header-label {
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+}
+
 @media (max-width: 700px) {
   .table-toolbar {
     align-items: stretch;
