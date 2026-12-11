@@ -4,6 +4,11 @@
     <mat-icon>close</mat-icon>
   </button>
 
+  <div *ngIf="hasCarousel" class="rotation-hint" role="status">
+    <mat-icon aria-hidden="true">screen_rotation</mat-icon>
+    <p>Rotate your phone to view these details.</p>
+  </div>
+
   <div class="modal-content">
     <ng-container #container></ng-container>
   </div>

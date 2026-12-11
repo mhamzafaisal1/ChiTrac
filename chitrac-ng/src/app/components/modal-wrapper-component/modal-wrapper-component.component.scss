@@ -68,6 +68,7 @@
   }
 }
 
+.rotation-hint,
 .mobile-close {
   display: none;
 }
@@ -93,6 +94,36 @@
       justify-content: center;
       width: 44px;
       height: 44px;
+    }
+  }
+}
+
+@media (width < 600px) {
+  :host-context(.carousel-detail-dialog) {
+    // Keep the selected tab and chart dimensions while the viewport changes.
+    .modal-content {
+      visibility: hidden;
+    }
+
+    .rotation-hint {
+      display: flex;
+      position: absolute;
+      inset: 4rem 1.5rem 1.5rem;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      text-align: center;
+
+      mat-icon {
+        width: 48px;
+        height: 48px;
+        font-size: 48px;
+      }
+
+      p {
+        margin: 0;
+      }
     }
   }
 }
