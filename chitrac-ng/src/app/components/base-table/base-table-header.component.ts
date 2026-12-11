@@ -4,6 +4,7 @@ import { IInnerHeaderAngularComp } from 'ag-grid-angular';
 import { IHeaderParams } from 'ag-grid-community';
 
 interface BaseTableHeaderParams extends IHeaderParams {
+  landscapeLabel?: string;
   editMode: boolean;
   reorderOnly: boolean;
   toggleable: boolean;
@@ -35,7 +36,10 @@ interface BaseTableHeaderParams extends IHeaderParams {
         </span>
       }
       <span class="header-label" [class.column-disabled]="params.editMode && params.toggleable && !params.enabled">
-        {{ params.displayName }}
+        <span [class.has-landscape-label]="params.landscapeLabel">{{ params.displayName }}</span>
+        @if (params.landscapeLabel) {
+          <span class="landscape-label" aria-hidden="true">{{ params.landscapeLabel }}</span>
+        }
       </span>
     </div>
   `,
@@ -86,6 +90,26 @@ interface BaseTableHeaderParams extends IHeaderParams {
       white-space: normal;
       overflow-wrap: anywhere;
       line-height: 1.2;
+    }
+
+    .landscape-label {
+      display: none;
+    }
+
+    @media (orientation: landscape) and (max-width: 760px),
+           (orientation: landscape) and (max-width: 959.98px) and (pointer: coarse) {
+      .has-landscape-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      .landscape-label {
+        display: inline;
+      }
     }
 
     .header-content-editing .header-label {

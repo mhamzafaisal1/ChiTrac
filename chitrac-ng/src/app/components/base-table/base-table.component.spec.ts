@@ -1,6 +1,8 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { Component } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { AgGridAngular } from 'ag-grid-angular';
 import { PercentBreakpointService } from '../../services/percent-breakpoint.service';
 import { CASCADE_DASHBOARD_METRICS } from '../../shared/utils/machine-presentation';
 import { BaseTableComponent, haveSameColumns, reconcileColumnOrder } from './base-table.component';
@@ -204,4 +206,29 @@ describe('Rendered dashboard numeric placeholders', () => {
     expect(table.columnDefs[0].cellDataType).toBeFalse(); expect(table.columnDefs[1].cellDataType).toBeUndefined();
     table.ngOnDestroy();
   });
+});
+
+describe('Landscape table header labels', () => {
+  it('renders the optional short label while retaining the full CSV header', fakeAsync(() => {
+    TestBed.configureTestingModule({ imports: [BaseTableComponent], providers: [
+      provideNoopAnimations(),
+      { provide: PercentBreakpointService, useValue: { getColorClass: () => '' } },
+    ] });
+    const fixture = TestBed.createComponent(BaseTableComponent);
+    fixture.componentRef.setInput('columns', ['Machine Name']);
+    fixture.componentRef.setInput('rows', [{ 'Machine Name': 'Folder 1' }]);
+    fixture.componentRef.setInput('landscapeHeaderLabels', { 'Machine Name': 'Name' });
+    try {
+      fixture.detectChanges();
+      tick(100);
+      fixture.detectChanges();
+      const grid = fixture.debugElement.query(By.directive(AgGridAngular)).componentInstance as AgGridAngular;
+      const shortLabel = fixture.nativeElement.querySelector('.landscape-label');
+      expect(shortLabel?.textContent.trim()).toBe('Name');
+      expect(shortLabel?.getAttribute('aria-hidden')).toBe('true');
+      expect(grid.api.getDataAsCsv()?.split(/\r?\n/)[0]).toBe('"Machine Name"');
+    } finally {
+      fixture.destroy();
+    }
+  }));
 });

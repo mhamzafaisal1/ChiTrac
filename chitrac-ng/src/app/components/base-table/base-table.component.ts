@@ -109,6 +109,7 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
   @Input() disableSorting = false;
   @Input() getCellClass: ((value: any, column: string) => string) | null = null;
   @Input() responsiveHiddenColumns: { [breakpoint: number]: string[] } = {};
+  @Input() landscapeHeaderLabels: Readonly<Record<string, string>> = {};
   @Input() columnTooltips: { [column: string]: string } = {};
   @Input() getCellTooltip: ((row: any, column: string) => string) | null = null;
   @Input() enableToolbar = true;
@@ -202,6 +203,7 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
       'columnOptions',
       'cellTemplates',
       'columnTooltips',
+      'landscapeHeaderLabels',
       'mixedValueColumns',
       'disableSorting',
       'responsiveHiddenColumns',
@@ -482,6 +484,7 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
       headerComponentParams: {
         innerHeaderComponent: BaseTableHeaderComponent,
         innerHeaderComponentParams: {
+          landscapeLabel: this.landscapeHeaderLabels[column],
           editMode: this.columnEditMode,
           reorderOnly: this.columnReorderOnly,
           toggleable: this.isColumnToggleable(column),

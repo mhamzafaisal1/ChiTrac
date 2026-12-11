@@ -150,6 +150,18 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
   summaryCards: SummaryCard[] = [];
   allSummaryCards: SummaryCard[] = [];
   layoutEditing = false;
+  readonly landscapeHeaderLabels = {
+    'Machine Name': 'Name',
+    Runtime: 'Run',
+    Downtime: 'Down',
+    'Paused Time': 'Pause',
+    'Fault Time': 'Fault',
+    'Total Count': 'Count',
+    Availability: 'Avail%',
+    Throughput: 'Thru%',
+    Efficiency: 'Eff%',
+  };
+
   columnTooltips: { [column: string]: string } = {
     Runtime: "Amount of time machine has been running",
     Downtime: "Amount of time machine has been paused, faulted, or offline.",

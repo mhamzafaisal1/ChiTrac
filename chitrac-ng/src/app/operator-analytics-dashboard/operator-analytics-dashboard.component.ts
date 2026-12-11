@@ -109,6 +109,21 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
   summaryCards: SummaryCard[] = [];
   allSummaryCards: SummaryCard[] = [];
   layoutEditing = false;
+  readonly landscapeHeaderLabels = {
+    'Operator Name': 'Name',
+    'Current Machine': 'Machine',
+    'Current Machine Serial': 'Serial',
+    'Worked Time': 'Worked',
+    Downtime: 'Down',
+    'Paused Time': 'Pause',
+    'Fault Time': 'Fault',
+    'Total Count': 'Count',
+    'Misfeed Count': 'Misfeed',
+    Availability: 'Avail%',
+    Throughput: 'Thru%',
+    Efficiency: 'Eff%',
+  };
+
   columnTooltips: { [column: string]: string } = {
     'Worked Time': 'Amount of time operator has been running across all machines',
     Downtime: 'Amount of time this operators machines have been paused, faulted, or offline.',
