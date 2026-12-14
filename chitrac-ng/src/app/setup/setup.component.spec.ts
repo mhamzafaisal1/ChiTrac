@@ -15,6 +15,7 @@ type FetchResult = () => Promise<Response>;
 
 describe('SetupComponent', () => {
   let fetchSpy: jasmine.Spy;
+  let display: { width: number; height: number };
 
   function create(initialMode: 'setup' | 'unavailable' | 'restarting') {
     TestBed.configureTestingModule({
@@ -41,8 +42,62 @@ describe('SetupComponent', () => {
   }
 
   beforeEach(() => {
+    display = { width: 1280, height: 800 };
+    spyOnProperty(window, 'screen').and.returnValue(display as Screen);
     fetchSpy = spyOn(window, 'fetch');
   });
+
+  it('blocks both setup paths on phones in either orientation and allows a 600px tablet', () => {
+    Object.assign(display, { width: 390, height: 844 });
+    const { fixture, text } = create('setup');
+    for (const [width, height] of [[390, 844], [844, 390], [1024, 599]]) {
+      Object.assign(display, { width, height });
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+      expect(text()).toContain('Please use a tablet or computer to set up ChiTrac.');
+      expect(fixture.nativeElement.querySelector('.home-tile, app-setup-wizard')).toBeNull();
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    display.height = 600;
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.home-tile').length).toBe(2);
+  });
+
+  it('keeps recovery visible on a phone and blocks setup when the server returns', fakeAsync(() => {
+    display.width = 390;
+    respondInOrder(() => reply(200, { state: 'setup' }));
+    const { fixture, text } = create('unavailable');
+    expect(text()).toContain('Checking again automatically');
+    tick(RETRY_MS);
+    fixture.detectChanges();
+    expect(text()).toContain('Setup mode is unavailable on mobile phones');
+    expect(fixture.nativeElement.querySelector('.home-tile')).toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  }));
+
+  it('preserves an open wizard but prevents interaction on a smaller screen', fakeAsync(() => {
+    respondInOrder(() => reply(200, {
+      configured: [], roles: ['Root'], templates: {}, existing: {}, pending: false
+    }));
+    const { fixture } = create('setup');
+    fixture.nativeElement.querySelector('.home-tile').click();
+    fixture.detectChanges();
+    tick();
+    const wizard = fixture.nativeElement.querySelector('app-setup-wizard') as HTMLElement;
+    display.width = 390;
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+    expect(wizard.inert).toBeTrue();
+    expect(wizard.style.display).toBe('none');
+    display.width = 768;
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-setup-wizard')).toBe(wizard);
+    expect(wizard.inert).toBeFalse();
+    expect(wizard.style.display).toBe('');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  }));
 
   it('keeps checking an unreachable server and opens ChiTrac once it answers', fakeAsync(() => {
     respondInOrder(offline, offline, normal);

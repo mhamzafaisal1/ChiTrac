@@ -1,4 +1,4 @@
-import { Component, InjectionToken, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, InjectionToken, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -16,6 +16,7 @@ export const SETUP_RETRY_INTERVAL_MS = new InjectionToken<number>('ChiTrac setup
 
 @Component({
   selector: 'ct-root',
+  host: { '(window:resize)': 'updateScreenSize()' },
   imports: [SetupWizardComponent, MatButtonModule, MatIconModule, MatSlideToggleModule],
   templateUrl: './setup.component.html',
   styleUrl: './setup.component.scss'
@@ -24,6 +25,8 @@ export class SetupComponent implements OnInit, OnDestroy {
   private readonly document = inject(DOCUMENT);
   protected readonly darkMode = signal(this.document.documentElement.dataset['theme'] === 'dark');
   protected readonly mode = signal(inject(INITIAL_SETUP_MODE));
+  private readonly phoneScreen = signal(this.isPhoneScreen());
+  protected readonly setupBlocked = computed(() => this.mode() === 'setup' && this.phoneScreen());
   protected readonly feedback = signal('');
   protected readonly checking = signal(false);
   protected wizardOpen = false;
@@ -40,8 +43,22 @@ export class SetupComponent implements OnInit, OnDestroy {
     this.destroyed = true;
   }
 
+  private isPhoneScreen(): boolean {
+    // The shorter screen edge is stable across rotation, browser resizing and keyboard use.
+    const screen = this.document.defaultView?.screen;
+    return !!screen && Math.min(screen.width, screen.height) < 600;
+  }
+
+  protected updateScreenSize(): void {
+    this.phoneScreen.set(this.isPhoneScreen());
+  }
+
+  protected openWizard(): void {
+    if (this.mode() === 'setup' && !this.setupBlocked()) this.wizardOpen = true;
+  }
+
   protected async loadDefaults(): Promise<void> {
-    if (this.mode() !== 'setup') return;
+    if (this.mode() !== 'setup' || this.setupBlocked()) return;
     this.mode.set('seeding');
     this.feedback.set('');
 
@@ -53,7 +70,7 @@ export class SetupComponent implements OnInit, OnDestroy {
       }
       this.mode.set(result);
       if (result === 'setup') {
-        this.wizardOpen = true;
+        this.openWizard();
         return;
       }
       await this.waitForStartup();

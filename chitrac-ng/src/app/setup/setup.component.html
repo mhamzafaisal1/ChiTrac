@@ -8,14 +8,24 @@
   </div>
 </header>
 
+@if (setupBlocked()) {
+  <main class="phone-notice" aria-labelledby="phone-title">
+    <mat-icon aria-hidden="true">devices</mat-icon>
+    <h1 id="phone-title">Setup mode is unavailable on mobile phones</h1>
+    <p>Please use a tablet or computer to set up ChiTrac.</p>
+  </main>
+}
+
 @if (wizardOpen) {
-  <app-setup-wizard (canceled)="wizardOpen = false" (accepted)="customSetupAccepted($event)" />
-} @else {
+  <!-- Preserve the draft if a foldable device switches to its smaller screen. -->
+  <app-setup-wizard [inert]="setupBlocked()" [style.display]="setupBlocked() ? 'none' : null"
+    (canceled)="wizardOpen = false" (accepted)="customSetupAccepted($event)" />
+} @else if (!setupBlocked()) {
   <main class="home" aria-labelledby="setup-title">
     <h1 id="setup-title" class="visually-hidden">ChiTrac setup</h1>
     @if (mode() === 'setup') {
       <nav class="home-grid" aria-label="Setup choices">
-        <button type="button" class="home-tile" (click)="wizardOpen = true">
+        <button type="button" class="home-tile" (click)="openWizard()">
           <span class="tile-label">Configure Manually</span>
           <mat-icon aria-hidden="true">settings</mat-icon>
         </button>
