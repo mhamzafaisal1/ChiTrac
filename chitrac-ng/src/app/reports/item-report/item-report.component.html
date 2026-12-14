@@ -1,13 +1,5 @@
+<app-report-screen #screen [loading]="isLoading" [pdf]="isDownloading" [csv]="isDownloadingCsv">
 <div class="dashboard-container" [class.dark-mode]="isDarkTheme">
-  <div class="loading-overlay" *ngIf="isLoading">
-    <div class="loading-content">
-      <div class="loading-spinner"></div>
-      <div class="loading-text">
-        {{ isDownloading ? "Downloading PDF..." : isDownloadingCsv ? "Downloading CSV..." : "Fetching data..." }}
-      </div>
-    </div>
-  </div>
-
   <div class="controls">
     <app-timeframe-picker
       confirmLabel="Generate Report"
@@ -46,8 +38,8 @@
     </div>
   </div>
 
-  <div class="table-container" [class.loading]="isLoading">
-    <base-table
+  <div class="table-container">
+    <base-table [compactModalHeaders]="screen.phone()"
       *ngIf="rows.length"
       [class.dark]="isDarkTheme"
       [class.light]="!isDarkTheme"
@@ -65,3 +57,4 @@
     </base-table>
   </div>
 </div>
+</app-report-screen>

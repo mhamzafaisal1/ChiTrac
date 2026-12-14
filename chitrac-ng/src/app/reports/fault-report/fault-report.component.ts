@@ -1,3 +1,4 @@
+import { ReportScreenComponent } from '../report-screen.component';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClientModule } from '@angular/common/http';
@@ -39,6 +40,7 @@ interface FaultReportGroup {
 @Component({
   selector: 'app-fault-report',
   imports: [
+    ReportScreenComponent,
     CommonModule,
     HttpClientModule,
     FormsModule,

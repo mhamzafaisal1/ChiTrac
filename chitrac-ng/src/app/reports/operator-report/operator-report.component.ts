@@ -1,3 +1,4 @@
+import { ReportScreenComponent } from '../report-screen.component';
 import { Component, OnInit, OnDestroy, ElementRef, Renderer2, inject } from '@angular/core';
 import { ReportColumnLayoutService } from '../report-column-layout.service';
 import { reportCsv, reportCsvColumns, reportPdfTable } from '../report-columns';
@@ -30,6 +31,7 @@ interface OperatorReportGroup {
     providers: [ReportColumnLayoutService],
     selector: 'app-operator-report',
     imports: [
+        ReportScreenComponent,
         CommonModule,
         BaseTableComponent,
         HttpClientModule,

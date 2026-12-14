@@ -1,3 +1,4 @@
+import { ReportScreenComponent } from '../report-screen.component';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
@@ -79,6 +80,7 @@ function formatOption(id: number, name: string): Option {
 @Component({
   selector: 'app-comparison-report',
   imports: [
+    ReportScreenComponent,
     CommonModule, FormsModule, MatButtonModule, MatDatepickerModule, MatDialogModule,
     MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule
   ],

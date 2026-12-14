@@ -1,3 +1,4 @@
+import { ReportScreenComponent } from '../report-screen.component';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClientModule } from '@angular/common/http';
@@ -23,6 +24,7 @@ import { Subscription } from 'rxjs';
 @Component({
   selector: 'app-shift-comparison-report',
   imports: [
+    ReportScreenComponent,
     CommonModule,
     HttpClientModule,
     FormsModule,

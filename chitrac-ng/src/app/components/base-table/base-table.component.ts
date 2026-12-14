@@ -79,6 +79,8 @@ const modalLandscapeHeaderLabels: Readonly<Record<string, string>> = {
   'Item Name': 'Item',
   'Worked Time': 'Worked',
   'Total Count': 'Count',
+  'Count Total': 'Count',
+  'Total Time (Runtime)': 'Run',
   'Misfeed Count': 'Misfeed',
   'Total Misfeeds': 'Misfeed',
   'Total Runtime': 'Run',

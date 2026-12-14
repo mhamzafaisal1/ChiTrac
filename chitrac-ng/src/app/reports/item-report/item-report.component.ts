@@ -1,3 +1,4 @@
+import { ReportScreenComponent } from '../report-screen.component';
 import { Component, OnInit, OnDestroy, ElementRef, Renderer2, inject } from '@angular/core';
 import { ReportColumnLayoutService } from '../report-column-layout.service';
 import { reportCsv, reportPdfTable } from '../report-columns';
@@ -33,6 +34,7 @@ interface ItemSummary {
     providers: [ReportColumnLayoutService],
     selector: 'app-item-report',
     imports: [
+        ReportScreenComponent,
         CommonModule,
         HttpClientModule,
         FormsModule,

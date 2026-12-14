@@ -1,3 +1,4 @@
+import { ReportScreenComponent } from '../report-screen.component';
 import { CASCADE_REPORT_METRICS, isCascadeMachine, presentMachineMetrics } from '../../shared/utils/machine-presentation';
 import { Component, OnInit, OnDestroy, ElementRef, Renderer2, inject } from '@angular/core';
 import { ReportColumnLayoutService } from '../report-column-layout.service';
@@ -36,6 +37,7 @@ interface MachineReportGroup {
     providers: [ReportColumnLayoutService],
     selector: 'app-machine-report',
     imports: [
+        ReportScreenComponent,
         CommonModule,
         BaseTableComponent,
         HttpClientModule,

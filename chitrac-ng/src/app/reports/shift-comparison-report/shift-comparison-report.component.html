@@ -1,11 +1,5 @@
+<app-report-screen #screen [loading]="isLoading">
 <div class="dashboard-container" [class.dark-mode]="isDarkTheme">
-  <div class="loading-overlay" *ngIf="isLoading">
-    <div class="loading-content">
-      <div class="loading-spinner"></div>
-      <div class="loading-text">Fetching data...</div>
-    </div>
-  </div>
-
   <div class="controls">
     <mat-form-field appearance="outline" class="date-field">
       <mat-label>Date</mat-label>
@@ -55,8 +49,8 @@
   <div class="comparison-content" *ngIf="hasResults">
     <section class="report-section">
       <h2>{{ firstReportHeading }}</h2>
-      <div class="table-container" [class.loading]="isLoading">
-        <base-table
+      <div class="table-container">
+        <base-table [compactModalHeaders]="screen.phone()"
           *ngIf="firstRows.length"
           [class.dark]="isDarkTheme"
           [class.light]="!isDarkTheme"
@@ -72,8 +66,8 @@
 
     <section class="report-section">
       <h2>{{ secondReportHeading }}</h2>
-      <div class="table-container" [class.loading]="isLoading">
-        <base-table
+      <div class="table-container">
+        <base-table [compactModalHeaders]="screen.phone()"
           *ngIf="secondRows.length"
           [class.dark]="isDarkTheme"
           [class.light]="!isDarkTheme"
@@ -88,3 +82,4 @@
     </section>
   </div>
 </div>
+</app-report-screen>
