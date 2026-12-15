@@ -379,13 +379,14 @@ export class SettingsService {
       .pipe(takeUntil(this.dailyLayoutRequestsCancelled));
   }
 
-  createDailyLayout(scope: DailyLayoutScope, name: string, layout: DailyDashboardLayout): Observable<DailyLayoutActivation> {
-    return this.http.post<DailyLayoutActivation>('/api/preferences/daily-layouts/' + scope, { name, layout }, this.preferenceRequestOptions)
+  createDailyLayout(scope: DailyLayoutScope, name: string, layout: DailyDashboardLayout, setAsDefault = false): Observable<DailyLayoutActivation> {
+    return this.http.post<DailyLayoutActivation>('/api/preferences/daily-layouts/' + scope, { name, layout, setAsDefault }, this.preferenceRequestOptions)
       .pipe(takeUntil(this.dailyLayoutRequestsCancelled), tap(result => this.acceptUserPreferences(result.preferences)));
   }
 
-  loadDailyLayout(reference: DailyLayoutReference): Observable<DailyLayoutActivation> {
-    return this.http.post<DailyLayoutActivation>('/api/preferences/daily-layouts/load', reference, this.preferenceRequestOptions)
+  loadDailyLayout(reference: DailyLayoutReference, setAsDefault = false, clearDefault = false): Observable<DailyLayoutActivation> {
+    const body = { ...reference, setAsDefault, ...(clearDefault ? { clearDefault } : {}) };
+    return this.http.post<DailyLayoutActivation>('/api/preferences/daily-layouts/load', body, this.preferenceRequestOptions)
       .pipe(takeUntil(this.dailyLayoutRequestsCancelled), tap(result => this.acceptUserPreferences(result.preferences)));
   }
 

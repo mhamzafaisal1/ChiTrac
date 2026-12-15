@@ -92,6 +92,7 @@
           [class.editing]="layoutEditContext?.editing"
           *ngIf="layoutEditContext && user?.username"
           [matTooltip]="getLayoutEditTooltip()"
+          matTooltipPosition="before"
           matTooltipShowDelay="500"
           aria-label="Toggle dashboard layout editing"
           (click)="toggleLayoutEdit()">

@@ -8,19 +8,21 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { finalize } from 'rxjs';
 import { SettingsService } from '../services/settings.service';
 import { DailyDashboardLayout, NamedDailyLayout, DailyLayoutActivation, DailyLayoutReference, DailyLayoutScope } from '../services/daily-layout.models';
 
 const dialogStyles = `
-  mat-form-field { display: block; width: 100%; margin-top: 8px; }
+  mat-dialog-content > mat-form-field { display: block; width: 100%; margin-top: 0; padding-top: 10px; }
   mat-dialog-content { color: var(--theme-color-text); }
   .scope-label { display: block; margin: 4px 0 8px; }
   .status { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
   .error { color: var(--sg-color-red); white-space: normal; }
   mat-dialog-actions { gap: 8px; flex-wrap: wrap; }
   mat-button-toggle-group { margin-bottom: 12px; }
+  mat-slide-toggle { display: block; margin: 12px 0 6px; }
 `;
 function errorMessage(error: any, fallback: string): string {
   return typeof error?.error?.error === 'string' ? error.error.error : fallback;
@@ -34,7 +36,7 @@ function errorMessage(error: any, fallback: string): string {
 export class ReplaceDailyLayoutDialogComponent {}
 
 @Component({selector:'app-load-daily-layout',standalone:true,
- imports:[CommonModule,FormsModule,MatDialogModule,MatButtonModule,MatFormFieldModule,MatSelectModule,MatProgressSpinnerModule],
+ imports:[CommonModule,FormsModule,MatDialogModule,MatButtonModule,MatFormFieldModule,MatSelectModule,MatProgressSpinnerModule,MatSlideToggleModule],
  template:`
   <h2 mat-dialog-title>Load Layout</h2>
   <mat-dialog-content [attr.aria-busy]="loading || saving">
@@ -43,19 +45,32 @@ export class ReplaceDailyLayoutDialogComponent {}
     <p *ngIf="!loading && !listError && !layouts.length">No saved daily layouts yet. Create a layout first.</p>
     <mat-form-field appearance="outline" *ngIf="layouts.length">
       <mat-label>Daily layout</mat-label>
-      <mat-select [(ngModel)]="selectedKey" [disabled]="saving || loading" aria-label="Daily layout">
-        <mat-option *ngFor="let layout of layouts" [value]="key(layout)">{{ layout.name }} — {{ layout.scope === 'system' ? 'System' : 'User' }}</mat-option>
+      <mat-select [ngModel]="selectedKey" (ngModelChange)="selectLayout($event)" [disabled]="saving || loading" aria-label="Daily layout">
+        <mat-option *ngFor="let layout of layouts" [value]="key(layout)">{{ layout.name }} — {{ layout.scope === 'system' ? 'System' : 'User' }}{{ key(layout) === defaultKey ? ' (Default)' : '' }}</mat-option>
       </mat-select>
     </mat-form-field>
-    <p>Loading a layout makes it your current default.</p>
+    <ng-container *ngIf="layouts.length">
+      <p *ngIf="currentDefault">Current default: {{ currentDefault.name }} ({{ currentDefault.scope === 'system' ? 'System' : 'User' }})</p>
+      <mat-slide-toggle [(ngModel)]="setAsDefault" [disabled]="saving || loading || !selectedKey">Set as my default layout</mat-slide-toggle>
+      <p *ngIf="selectedKey">{{ setAsDefault ? 'Use this layout whenever you open the Daily Dashboard.'
+        : selectedKey === defaultKey ? 'Loading will clear your default. Your saved working layout will open next time.'
+        : 'Load for this visit only. Your default will stay the same.' }}</p>
+    </ng-container>
     <p *ngIf="error" role="alert" class="error">{{ error }}</p>
-    <div class="status" *ngIf="saving" role="status"><mat-spinner diameter="24" aria-label="Saving default layout"></mat-spinner>Loading layout…</div>
+    <div class="status" *ngIf="saving" role="status"><mat-spinner diameter="24" aria-label="Loading layout"></mat-spinner>Loading layout…</div>
   </mat-dialog-content>
   <mat-dialog-actions align="end"><button mat-button type="button" [disabled]="saving" (click)="ref.close()">Cancel</button>
     <button mat-flat-button type="button" [disabled]="loading || saving || !selectedKey || !!listError" (click)="load()">Load Layout</button></mat-dialog-actions>
  `,styles:[dialogStyles]})
 export class LoadDailyLayoutDialogComponent implements OnInit, OnDestroy {
   layouts: NamedDailyLayout[]=[];
+  currentDefault?: NamedDailyLayout;
+  setAsDefault = false;
+  get defaultKey(): string { return this.currentDefault ? this.key(this.currentDefault) : ''; }
+  selectLayout(key: string): void {
+    this.selectedKey = key;
+    this.setAsDefault = !!key && key === this.defaultKey;
+  }
   selectedKey=''; loading=false; saving=false; listError=''; error='';
   private overwriteConfirmed=false;
   private confirmation?: MatDialogRef<ReplaceDailyLayoutDialogComponent>;
@@ -71,7 +86,9 @@ export class LoadDailyLayoutDialogComponent implements OnInit, OnDestroy {
     this.settings.getDailyLayouts().pipe(takeUntilDestroyed(this.destroyRef),finalize(()=>this.loading=false)).subscribe({
       next:library=>{
         this.layouts=library.layouts;
-        this.selectedKey=library.defaultLayout && this.layouts.some(layout=>this.key(layout)===this.key(library.defaultLayout!))?this.key(library.defaultLayout):'';
+        const reference = library.defaultLayout;
+        this.currentDefault = reference ? this.layouts.find(layout => this.key(layout) === this.key(reference)) : undefined;
+        this.selectLayout(this.defaultKey);
       },error:error=>this.listError=errorMessage(error,'Could not load layouts. Please try again.'),
     });
   }
@@ -90,7 +107,8 @@ export class LoadDailyLayoutDialogComponent implements OnInit, OnDestroy {
   }
   private activate(layout:DailyLayoutReference):void{
     this.saving=true;this.error='';this.ref.disableClose=true;
-    this.settings.loadDailyLayout({scope:layout.scope,id:layout.id}).pipe(takeUntilDestroyed(this.destroyRef),finalize(()=>{this.saving=false;this.ref.disableClose=false;})).subscribe({
+    const clearDefault = !this.setAsDefault && this.key(layout) === this.defaultKey;
+    this.settings.loadDailyLayout({scope:layout.scope,id:layout.id}, this.setAsDefault, clearDefault).pipe(takeUntilDestroyed(this.destroyRef),finalize(()=>{this.saving=false;this.ref.disableClose=false;})).subscribe({
       next:result=>this.ref.close(result),error:error=>this.error=errorMessage(error,'Could not load this layout. Your current layout is unchanged. Please try again.'),
     });
   }
@@ -98,7 +116,7 @@ export class LoadDailyLayoutDialogComponent implements OnInit, OnDestroy {
 }
 
 @Component({selector:'app-create-daily-layout',standalone:true,
- imports:[CommonModule,FormsModule,MatDialogModule,MatButtonModule,MatButtonToggleModule,MatFormFieldModule,MatInputModule,MatProgressSpinnerModule],
+ imports:[CommonModule,FormsModule,MatDialogModule,MatButtonModule,MatButtonToggleModule,MatFormFieldModule,MatInputModule,MatProgressSpinnerModule,MatSlideToggleModule],
  template:`
   <h2 mat-dialog-title>Create Layout</h2>
   <form (ngSubmit)="save()">
@@ -110,8 +128,9 @@ export class LoadDailyLayoutDialogComponent implements OnInit, OnDestroy {
       <mat-button-toggle-group name="layoutScope" [(ngModel)]="scope" aria-labelledby="daily-layout-scope" [disabled]="saving || !!createdReference">
         <mat-button-toggle value="user">User</mat-button-toggle><mat-button-toggle value="system" [disabled]="!data.systemAllowed">System</mat-button-toggle>
       </mat-button-toggle-group>
-      <p>{{ scope === 'system' ? 'Available to everyone. Creating it only changes your own default.' : 'Available only to your user account.' }}</p>
-      <p *ngIf="!createdReference">The current chart selection, order and grid size will be saved and made your default.</p>
+      <p>{{ scope === 'system' ? 'Available to everyone. Only your own default can change.' : 'Available only to your user account.' }}</p>
+      <mat-slide-toggle name="setAsDefault" [(ngModel)]="setAsDefault" [disabled]="saving || !!createdReference">Set as my default layout</mat-slide-toggle>
+      <p>{{ setAsDefault ? 'Use this layout whenever you open the Daily Dashboard.' : 'Save the current charts, order and grid size without changing your default.' }}</p>
       <p *ngIf="error" role="alert" class="error">{{ error }}</p>
       <div class="status" *ngIf="saving" role="status"><mat-spinner diameter="24" aria-label="Saving layout"></mat-spinner>Saving layout…</div>
     </mat-dialog-content>
@@ -120,6 +139,7 @@ export class LoadDailyLayoutDialogComponent implements OnInit, OnDestroy {
   </form>
  `,styles:[dialogStyles]})
 export class CreateDailyLayoutDialogComponent {
+  setAsDefault = false;
   name='';scope:DailyLayoutScope='user';saving=false;error='';createdReference?:DailyLayoutReference;
   private readonly destroyRef=inject(DestroyRef);
   constructor(private settings:SettingsService,public ref:MatDialogRef<CreateDailyLayoutDialogComponent>,
@@ -127,7 +147,8 @@ export class CreateDailyLayoutDialogComponent {
   save():void{
     if(this.saving || (!this.createdReference && (!this.name.trim() || this.name.length>80 || (this.scope==='system' && !this.data.systemAllowed))))return;
     this.saving=true;this.error='';this.ref.disableClose=true;
-    const request=this.createdReference?this.settings.loadDailyLayout(this.createdReference):this.settings.createDailyLayout(this.scope,this.name,this.data.layout);
+    const request=this.createdReference ? this.settings.loadDailyLayout(this.createdReference, this.setAsDefault)
+      : this.settings.createDailyLayout(this.scope,this.name,this.data.layout,this.setAsDefault);
     request.pipe(takeUntilDestroyed(this.destroyRef),finalize(()=>{this.saving=false;this.ref.disableClose=false;})).subscribe({
       next:(result:DailyLayoutActivation)=>this.ref.close(result),error:error=>{
         this.createdReference=error?.error?.createdLayoutRef || this.createdReference;

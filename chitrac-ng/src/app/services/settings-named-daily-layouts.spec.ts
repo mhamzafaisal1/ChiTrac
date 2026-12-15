@@ -29,19 +29,29 @@ describe('Named daily layout preference client', () => {
     const response = { layout: { name: 'Daily', id: 'a', scope: 'user', layout }, preferences: {
       theme: 'dark', defaultDailyDashboardLayout: { scope: 'user', id: 'a' }, dashboardLayouts: { experimentalDailyDashboard: layout }
     } };
-    settings.createDailyLayout('user', 'Daily', layout).subscribe();
+    settings.createDailyLayout('user', 'Daily', layout, true).subscribe();
     const create = http.expectOne('/api/preferences/daily-layouts/user');
-    expect(create.request.body).toEqual({ name: 'Daily', layout });
+    expect(create.request.body).toEqual({ name: 'Daily', layout, setAsDefault: true });
     expect(create.request.headers.has('X-Skip-Error-Modal')).toBeTrue();
     create.flush(response);
     expect(preferences.dashboardLayouts.experimentalDailyDashboard).toEqual(layout);
-    settings.loadDailyLayout({ scope: 'system', id: 'b' }).subscribe();
+    settings.loadDailyLayout({ scope: 'system', id: 'b' }, true).subscribe();
     const load = http.expectOne('/api/preferences/daily-layouts/load');
-    expect(load.request.body).toEqual({ scope: 'system', id: 'b' });
+    expect(load.request.body).toEqual({ scope: 'system', id: 'b', setAsDefault: true });
     load.flush({ ...response, preferences: { ...response.preferences, defaultDailyDashboardLayout: { scope: 'system', id: 'b' } } });
     expect(preferences.defaultDailyDashboardLayout.scope).toBe('system');
     settings.clearUserPreferences();
     expect(preferences).toBeNull();
+  });
+
+  it('distinguishes temporary selection from clearing the selected default', () => {
+    const ref = { scope: 'user' as const, id: 'a' };
+    for (const clear of [false, true]) {
+      settings.loadDailyLayout(ref, false, clear).subscribe();
+      const req = http.expectOne('/api/preferences/daily-layouts/load');
+      expect(req.request.body).toEqual({ ...ref, setAsDefault: false, ...(clear ? { clearDefault: true } : {}) });
+      req.flush({ layout: { ...ref, layout }, preferences: {} });
+    }
   });
 
   it('preserves the working layout on save failure and cancels pending daily requests on logout', () => {

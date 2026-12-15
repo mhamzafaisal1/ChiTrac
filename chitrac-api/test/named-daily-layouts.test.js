@@ -31,6 +31,7 @@ function harness() {
         }
         for (const [path, value] of Object.entries(filter)) {
           if (path !== key && value?.$exists !== undefined && (get(doc, path) !== undefined) !== value.$exists) return { matchedCount: 0 };
+          if (path.startsWith('defaultDailyDashboardLayout.') && get(doc, path) !== value) return { matchedCount: 0 };
         }
         if (failActivation && key === 'userId' && update.$set?.defaultDailyDashboardLayout &&
             !Object.keys(update.$set).some(path => path.startsWith('dailyDashboardLayouts.'))) {
@@ -48,6 +49,42 @@ function harness() {
   };
   return { store: createDailyLayoutStore(dependencies), dependencies, userDocs, systemDocs, failNextActivation() { failActivation = true; } };
 }
+
+test('personal and shared layouts can be created, loaded, replaced and cleared independently of working edits', async () => {
+  const h = harness();
+  const user = h.userDocs.get('alice');
+  user.dashboardLayouts.experimentalDailyDashboard = layout();
+  const input = { name: 'Morning', layout: layout('2x2'), setAsDefault: true };
+  const a = await h.store.create('alice', 'user', input);
+  const personal = { scope: 'user', id: a.layout.id };
+  const shared = { scope: 'system', id: a.layout.id };
+  assert.deepEqual(user.defaultDailyDashboardLayout, personal);
+  await h.store.create('alice', 'system', { ...input, setAsDefault: false });
+  await h.store.create('alice', 'user', { ...input, name: 'Other', setAsDefault: false });
+  assert.deepEqual(user.defaultDailyDashboardLayout, personal);
+  const before = structuredClone(user);
+  const temporary = await h.store.load('alice', { ...shared, setAsDefault: false });
+  assert.deepEqual(temporary.layout.layout, input.layout);
+  assert.deepEqual(user, before);
+  await h.store.load('alice', { ...shared, setAsDefault: true });
+  assert.deepEqual(user.defaultDailyDashboardLayout, shared);
+  await assert.rejects(h.store.load('alice', { ...personal, setAsDefault: false, clearDefault: true }), e => e.status === 409);
+  assert.deepEqual(user.defaultDailyDashboardLayout, shared);
+  await h.store.load('alice', { ...shared, setAsDefault: false, clearDefault: true });
+  assert.equal(user.defaultDailyDashboardLayout, null);
+  assert.deepEqual(user.dashboardLayouts.experimentalDailyDashboard, layout());
+  await h.store.create('alice', 'system', { ...input, name: 'Shared' });
+  assert.equal(user.defaultDailyDashboardLayout.scope, 'system');
+  assert.equal(h.userDocs.get('bob').defaultDailyDashboardLayout, undefined);
+});
+
+test('invalid default choices fail before creating a definition or changing preferences', async () => {
+  const h = harness();
+  for (const flags of [{ setAsDefault: 'false' }, { setAsDefault: null }, { clearDefault: true }]) {
+    await assert.rejects(h.store.create('alice', 'system', { name: 'Bad', layout: layout(), ...flags }), e => e.status === 400);
+  }
+  assert.deepEqual(await h.store.list('alice'), { layouts: [], defaultLayout: null });
+});
 
 test('User layouts persist both grids, all chart ordering and hidden charts without changing other preferences', async () => {
   const h = harness();

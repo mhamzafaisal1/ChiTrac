@@ -6,7 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import { BehaviorSubject, finalize, Observable, of, Subject, tap } from 'rxjs';
+import { BehaviorSubject, catchError, EMPTY, finalize, Observable, of, Subject, switchMap, tap } from 'rxjs';
 import { ModalWrapperComponent } from '../components/modal-wrapper-component/modal-wrapper-component.component';
 import { DAILY_CHART_COMPONENTS, DailyChartDetailComponent, DailyChartDetailState } from '../components/daily-chart-detail/daily-chart-detail.component';
 import { map, pairwise, distinctUntilChanged, takeUntil } from 'rxjs/operators';
@@ -121,6 +121,7 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
   private resizeFrame: number | null = null;
   private destroy$ = new Subject<void>();
   private layoutSnapshot: DailyDashboardLayoutSnapshot | null = null;
+  private layoutChosenThisVisit = false;
   private namedLayoutDialog?: MatDialogRef<any>;
   private layoutSaveDialog?: MatDialogRef<any>;
   private chartLayoutDialog?: MatDialogRef<SummaryCardVisibilityDialogComponent>;
@@ -153,6 +154,8 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
       this.namedLayoutDialog?.close();
       this.layoutSaveDialog?.close();
       this.chartLayoutDialog?.close();
+      this.layoutChosenThisVisit = false;
+      this.resetLayoutToDefault();
       this.layoutSnapshot = null;
       this.layoutEditService.setEditing(false);
     });
@@ -216,7 +219,6 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
     withoutMoved.splice(insertIndex, 0, movedTile);
     this.chartTiles = withoutMoved;
     this.layoutEditService.markEditsMade();
-    this.settingsService.setDailyDashboardChartOrder(this.getChartOrder(), this.chartVisibility, this.gridLayout);
     this.scheduleChartDimensionUpdate();
   }
 
@@ -325,7 +327,6 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
         this.gridLayout = gridLayout;
         this.chartVisibility = this.cleanChartVisibility(result.visibility);
         this.applyChartOrder(result.order);
-        this.settingsService.setDailyDashboardChartOrder(this.getChartOrder(), this.chartVisibility, this.gridLayout);
         this.scheduleChartDimensionUpdate();
       });
   }
@@ -352,9 +353,24 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
   private subscribeToUserPreferences(): void {
     this.settingsService.timeFormat$.pipe(takeUntil(this.destroy$)).subscribe(() => this.applyWebsocketCache());
     this.settingsService.userPreferences$
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((preferences) => {
-        const dashboardLayout = preferences?.dashboardLayouts?.experimentalDailyDashboard;
+      .pipe(
+        switchMap(preferences => {
+          // Edits and temporary selections belong to this dashboard instance only.
+          if (this.layoutEditing || this.layoutChosenThisVisit) return EMPTY;
+          const working = preferences?.dashboardLayouts?.experimentalDailyDashboard;
+          const reference = preferences?.defaultDailyDashboardLayout;
+          if (!reference || !this.canSaveNamedLayout) return of(working);
+          return this.settingsService.getDailyLayouts().pipe(
+            map(library => library.layouts.find(entry =>
+              entry.scope === reference.scope && entry.id === reference.id
+            )?.layout ?? working),
+            catchError(() => of(working))
+          );
+        }),
+        takeUntil(this.destroy$)
+      )
+      .subscribe(dashboardLayout => {
+        if (this.layoutEditing || this.layoutChosenThisVisit) return;
         if (!dashboardLayout) {
           this.resetLayoutToDefault();
           return;
@@ -402,6 +418,7 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
 
     return this.settingsService.saveDailyDashboardChartOrder(chartOrder, this.chartVisibility, this.gridLayout).pipe(
       tap(() => {
+        this.layoutChosenThisVisit = true;
         this.layoutSnapshot = null;
         this.layoutEditService.setEditing(false);
       })
@@ -433,8 +450,8 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
     ref.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result: DailyLayoutActivation | undefined) => {
       this.namedLayoutDialog = undefined;
       if (!result) return;
-      const layout = result.preferences.dashboardLayouts?.experimentalDailyDashboard;
-      if (!layout) return;
+      const layout = result.layout.layout;
+      this.layoutChosenThisVisit = true;
       this.gridLayout = layout.gridLayout === '2x2' ? '2x2' : '3x2';
       this.chartVisibility = { ...(layout.chartVisibility || {}) };
       this.applyChartOrder(layout.chartOrder || this.defaultChartOrder);
@@ -465,7 +482,6 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
     this.gridLayout = this.layoutSnapshot.gridLayout;
     this.chartVisibility = this.cleanChartVisibility(this.layoutSnapshot.chartVisibility);
     this.applyChartOrder(chartOrder);
-    this.settingsService.setDailyDashboardChartOrder(chartOrder, this.chartVisibility, this.gridLayout);
     this.layoutSnapshot = null;
     this.layoutEditService.setEditing(false);
   }

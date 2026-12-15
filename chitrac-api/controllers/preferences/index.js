@@ -615,7 +615,6 @@ function constructor(server) {
       }
       const updates = buildUserPreferenceUpdates(preferences);
       if (preferences.dashboardLayouts?.experimentalSpf) updates.defaultProductionScreenLayout = null;
-      if (preferences.dashboardLayouts?.experimentalDailyDashboard) updates.defaultDailyDashboardLayout = null;
       const existing = await userPreferencesCollection.findOne({ userId: req.authUserId });
       updates.timestamps = buildUserPreferenceTimestamps(existing || {});
       await userPreferencesCollection.updateOne(

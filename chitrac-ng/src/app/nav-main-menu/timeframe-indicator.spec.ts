@@ -1,4 +1,5 @@
 import { ProductionScreenLayoutsService } from '../services/production-screen-layouts.service';
+import { ProductionScreenNavigationService } from '../services/production-screen-navigation.service';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
@@ -7,7 +8,9 @@ import { DateTimeService } from '../services/date-time.service';
 
 describe('navbar timeframe indicator', () => {
   function setup(failShiftLookup = false, library = of({systemLayouts: [], userLayouts: [], loading: false, error: ''}) as any, preloader: any = null) {
-    TestBed.configureTestingModule({ providers: [{ provide: ProductionScreenLayoutsService, useValue: { state$: library, refresh() {}, ensureFresh() {} } },
+    TestBed.configureTestingModule({ providers: [
+      { provide: ProductionScreenNavigationService, useValue: { open() {} } },
+      { provide: ProductionScreenLayoutsService, useValue: { state$: library, refresh() {}, ensureFresh() {} } },
       { provide: BreakpointObserver, useValue: { observe: () => of({ matches: false }) } }
     ] });
     const dates = new DateTimeService();

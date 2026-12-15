@@ -1,4 +1,5 @@
 import { ProductionScreenLayoutsService } from '../services/production-screen-layouts.service';
+import { ProductionScreenNavigationService } from '../services/production-screen-navigation.service';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
@@ -11,7 +12,9 @@ describe('NavMainMenuComponent Home actions', () => {
   let loginMenu: any;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [{ provide: ProductionScreenLayoutsService, useValue: { state$: of({systemLayouts: [], userLayouts: [], loading: false, error: ''}), refresh() {}, ensureFresh() {} } },{
+    TestBed.configureTestingModule({ providers: [
+      { provide: ProductionScreenNavigationService, useValue: { open() {} } },
+      { provide: ProductionScreenLayoutsService, useValue: { state$: of({systemLayouts: [], userLayouts: [], loading: false, error: ''}), refresh() {}, ensureFresh() {} } },{
       provide: BreakpointObserver, useValue: { observe: () => of({ matches: false }) }
     }] });
     userService = jasmine.createSpyObj('UserService', ['hasPermissionLevel', 'logout']);

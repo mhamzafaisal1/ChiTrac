@@ -165,9 +165,9 @@ describe('Daily dashboard layout state', () => {
     expect(dialog.open.calls.mostRecent().args[1].data.layout).toBe('3x2');
     closed.next({ layout: '2x2', visibility: visibility(4), order: [] });
     expect(dashboard.visibleChartTiles.length).toBe(4);
-    expect(settings.setDailyDashboardChartOrder.calls.mostRecent().args[2]).toBe('2x2');
+    expect(dashboard.gridLayout).toBe('2x2');
     dashboard.onChartDrop({ previousIndex: 0, currentIndex: 2 } as any);
-    expect(settings.setDailyDashboardChartOrder.calls.mostRecent().args[2]).toBe('2x2');
+    expect(settings.setDailyDashboardChartOrder).not.toHaveBeenCalled();
     (dashboard as any).revertLayoutChanges();
     expect(dashboard.gridLayout).toBe('3x2');
     expect(dashboard.visibleChartTiles.map(tile => tile.id)).toEqual(original);
@@ -183,7 +183,7 @@ describe('Daily dashboard layout state', () => {
     expect(dialog.open.calls.mostRecent().args[1].data.dragDropEnabled).toBeTrue();
     closed.next({ layout: '2x2', visibility: selected, order });
     expect(dashboard.visibleChartTiles.map(tile => tile.id)).toEqual(order.slice(0, 4));
-    expect(settings.setDailyDashboardChartOrder.calls.mostRecent().args).toEqual([order, selected, '2x2']);
+    expect(settings.setDailyDashboardChartOrder).not.toHaveBeenCalled();
     (dashboard as any).saveLayout().subscribe();
     expect(settings.saveDailyDashboardChartOrder.calls.mostRecent().args).toEqual([order, selected, '2x2']);
     editor.toggle();
@@ -233,10 +233,51 @@ describe('Daily dashboard layout state', () => {
     expect(data.systemAllowed).toBeTrue();
     const order = [...data.layout.chartOrder].reverse();
     const chartVisibility = Object.fromEntries(order.map((id: string, i: number) => [id, i < 4]));
-    closed.next({ preferences: { dashboardLayouts: { experimentalDailyDashboard: { gridLayout: '2x2', chartOrder: order, chartVisibility } } } });
+    closed.next({ layout: { layout: { gridLayout: '2x2', chartOrder: order, chartVisibility } }, preferences: {} });
     expect(dashboard.visibleChartTiles.map(tile => tile.id)).toEqual(order.slice(0, 4));
     expect(dashboard.gridLayout).toBe('2x2');
     expect(dashboard.layoutEditing).toBeFalse();
+  });
+
+  it('restores the named default by scope and keeps a temporary selection local to the visit', () => {
+    const working = { gridLayout: '3x2', chartVisibility: visibility(6) };
+    const named = { gridLayout: '2x2', chartVisibility: visibility(4) };
+    const saved = { defaultDailyDashboardLayout: { scope: 'system', id: 'a' },
+      dashboardLayouts: { experimentalDailyDashboard: working } };
+    settings.getDailyLayouts = jasmine.createSpy().and.returnValue(of({ layouts: [
+      { scope: 'user', id: 'a', layout: working }, { scope: 'system', id: 'a', layout: named }
+    ] }));
+    preferences.next(saved);
+    expect(dashboard.gridLayout).toBe('2x2');
+    editor.toggle();
+    dashboard.openLoadLayout();
+    closed.next({ layout: { layout: working }, preferences: saved });
+    preferences.next({ ...saved, theme: 'dark' });
+    expect(dashboard.gridLayout).toBe('3x2');
+    expect(settings.getDailyLayouts).toHaveBeenCalledTimes(1);
+    user.user.next(null);
+    user.user.next({ username: 'alice' });
+    preferences.next(saved);
+    expect(dashboard.gridLayout).toBe('2x2');
+  });
+
+  it('ignores a delayed default lookup after a new layout has been selected', () => {
+    const pending = new Subject<any>();
+    settings.getDailyLayouts = () => pending;
+    const ref = { scope: 'system', id: 'a' };
+    preferences.next({ defaultDailyDashboardLayout: ref });
+    editor.toggle();
+    dashboard.openLoadLayout();
+    closed.next({ layout: { layout: { gridLayout: '2x2', chartVisibility: visibility(4) } } });
+    pending.next({ layouts: [{ ...ref, layout: { gridLayout: '3x2', chartVisibility: visibility(6) } }] });
+    expect(dashboard.gridLayout).toBe('2x2');
+  });
+
+  it('falls back to the saved working layout when a named default is unavailable', () => {
+    settings.getDailyLayouts = jasmine.createSpy().and.returnValue(of({ layouts: [] }));
+    preferences.next({ defaultDailyDashboardLayout: { scope: 'user', id: 'gone' },
+      dashboardLayouts: { experimentalDailyDashboard: { gridLayout: '2x2', chartVisibility: visibility(4) } } });
+    expect(dashboard.gridLayout).toBe('2x2');
   });
 
   it('warns of changed layouts, prevents duplicate dialogs, and preserves drafts when cancelled', () => {
