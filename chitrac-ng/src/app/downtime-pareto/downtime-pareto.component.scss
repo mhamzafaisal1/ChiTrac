@@ -131,6 +131,7 @@
 }
 
 .bar-fill {
+  display: block;
   height: 100%;
   min-width: 3px;
   border-radius: inherit;
@@ -161,24 +162,69 @@
   }
 }
 
+.fault-name, .subheader {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.cause {
+  position: relative;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--theme-color-outline-variant, #8884);
+  cursor: pointer;
+
+  mat-icon {
+    position: absolute;
+    left: 0.75rem;
+    color: var(--theme-color-primary);
+  }
+
+  &:hover, &[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--theme-color-primary) 10%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--theme-color-primary);
+    outline-offset: -2px;
+  }
+}
+
+.cause .fault-name, .machine .fault-name, .subheader > :first-child {
+  padding-left: 1.75rem;
+}
+
+.breakdown {
+  background: color-mix(in srgb, var(--theme-color-primary) 4%, transparent);
+  box-shadow: inset 3px 0 var(--theme-color-primary);
+
+  .pareto-row { padding-block: 0.65rem; }
+  .subheader { font-size: 0.8rem; font-weight: 600; }
+  .bar-fill { background: var(--theme-color-primary); }
+  .bar-track { height: 8px; }
+}
+
 @media (max-width: 820px) {
-  .page-header {
-    display: grid;
+  .page-header { display: grid; }
+  .page-header button { width: 100%; }
+  .summary-strip { grid-template-columns: 1fr; }
+  .pareto-row.header { display: none; }
 
-    button {
-      width: 100%;
-    }
-  }
-
-  .summary-strip,
   .pareto-row:not(.header) {
-    grid-template-columns: 1fr;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.65rem;
+    padding-inline: 0.8rem;
   }
 
-  .pareto-row.header {
-    grid-template-columns: minmax(0, 1.2fr) auto minmax(min-content, 1fr) auto;
-    gap: 0.5rem;
-  }
+  .fault-name { grid-column: 1 / -1; }
+  .cause mat-icon { top: 0.85rem; }
+  .cumulative::before { content: 'Cum. '; font-weight: normal; }
+  .subheader > :not(:nth-child(3)) { display: none; }
+  .subheader > :nth-child(3) { grid-column: 1 / -1; }
 }
 
 .category-toggles {

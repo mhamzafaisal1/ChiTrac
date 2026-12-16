@@ -182,3 +182,27 @@ test('production windows carry overnight shifts across midnight without double-c
   assert.deepEqual(buildProductionSessionWindows([shift], date('2025-11-26T07:00:00-06:00'), date('2025-11-26T08:00:00-06:00')), []);
   assert.equal(buildProductionSessionWindows([], start, end), undefined);
 });
+
+test('production Pareto clips open sessions, overnight idle time and gaps across all machines', async () => {
+  const { buildProductionSessionWindows } = require('../utils/shiftWindows');
+  const shift = (start, end) => ({ activeDays: [2], timestamps: { start: at(start), end: at(end) } });
+  const shifts = [{ ...shift(10, 40), breaks: [shift(20, 25)] }, shift(50, 55)];
+  const open = session(2110, 'Jam', 45, 59);
+  open.timestamps.end = null;
+  open.machine.serial = 90051;
+  const records = [
+    session(0, 'System_Paused', -540, 12), session(0, 'Paused', 19, 26),
+    session(-1, 'Offline', 40, 50), session(-1, 'Offline', 54, 59), open
+  ];
+  const summarize = windows => getMachineDowntimeSummariesBySerial(
+    fakeDb(records), config, null, at(0), at(60), { shiftWindows: windows }
+  );
+  const bySerial = await summarize(buildProductionSessionWindows(shifts, at(0), at(60)));
+  const payload = buildDowntimeParetoPayload([...bySerial.values()].flat());
+  assert.deepEqual(payload.categories.paused, { totalDurationSeconds: 240, totalCount: 2 });
+  assert.deepEqual(payload.categories.offline, { totalDurationSeconds: 60, totalCount: 1 });
+  assert.deepEqual(payload.categories.fault, { totalDurationSeconds: 300, totalCount: 1 });
+  for (const schedule of [[shift(65, 90)], [{ ...shift(10, 40), activeDays: [7] }], [{}]]) {
+    assert.equal((await summarize(buildProductionSessionWindows(schedule, at(0), at(60)))).size, 0);
+  }
+});

@@ -60,9 +60,9 @@ describe('Operations data and loading regressions', () => {
     ] }, { name: 'Estop/Door', code: 11, count: 1, totalDurationSeconds: 20 }]);
     expect(component.totalDuration).toBe(120);
     expect(component.totalCount).toBe(3);
-    expect(component.rows.length).toBe(3);
-    expect(component.rows[0].machine).toContain('LPL2');
+    expect(component.rows.length).toBe(2);
+    expect(component.rows[0].machines[0].machine).toContain('LPL2');
     expect(component.rows[0].fault).toContain('(10)');
-    expect(component.rows[2].fault).toContain('(11)');
+    expect(component.rows[1].fault).toContain('(11)');
   });
 });

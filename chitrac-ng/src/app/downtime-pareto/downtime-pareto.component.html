@@ -2,7 +2,7 @@
   <header class="page-header" *ngIf="showPageHeader">
     <div>
       <h1>Downtime Pareto</h1>
-      <p>Rank downtime causes (faults, paused and offline time) so the highest-impact issues surface first.</p>
+      <p>Select a downtime cause to see how much each machine contributed.</p>
     </div>
     <button mat-stroked-button type="button" (click)="refreshData()" [disabled]="isLoading || !startTime || !endTime">
       <mat-icon>refresh</mat-icon>
@@ -48,24 +48,62 @@
       <span>Cumulative</span>
     </div>
 
-    <div class="pareto-row" *ngFor="let row of rows">
-      <div class="fault-name">
-        <strong>
-          {{ row.fault }}
-          <span class="category-badge" [ngClass]="'category-' + row.category">{{ categoryLabel(row.category) }}</span>
-        </strong>
-        <small>{{ row.machine }}</small>
-        <small>{{ row.count }} {{ row.count === 1 ? 'occurrence' : 'occurrences' }}</small>
-      </div>
+    <ng-template #metrics let-row>
       <span class="duration">{{ row.duration }}</span>
-      <div class="bar-cell">
-        <div class="bar-track">
-          <div class="bar-fill" [style.width.%]="row.share"></div>
-        </div>
+      <span class="bar-cell">
+        <span class="bar-track">
+          <span class="bar-fill" [style.width.%]="row.share"></span>
+        </span>
         <small>{{ row.share }}%</small>
-      </div>
+      </span>
       <span class="cumulative">{{ row.cumulative }}%</span>
-    </div>
+    </ng-template>
+
+    @for (row of rows; track row.key) {
+      <ng-template #cause>
+        <span class="fault-name">
+          <strong>
+            {{ row.fault }}
+            @if (row.category === 'fault' || !showPageHeader) {
+              <span class="category-badge" [ngClass]="'category-' + row.category">{{ categoryLabel(row.category) }}</span>
+            }
+          </strong>
+          @if (row.machine) { <small>{{ row.machine }}</small> }
+          <small>
+            {{ row.count }} {{ row.count === 1 ? 'occurrence' : 'occurrences' }}
+            @if (showPageHeader) {
+              · {{ row.machines.length }} {{ row.machines.length === 1 ? 'machine' : 'machines' }}
+            }
+          </small>
+        </span>
+        <ng-container *ngTemplateOutlet="metrics; context: { $implicit: row }"></ng-container>
+      </ng-template>
+      @if (showPageHeader) {
+        <button type="button" class="pareto-row cause" [attr.aria-expanded]="expanded.has(row.key)"
+          (click)="toggleCause(row.key)">
+          <mat-icon aria-hidden="true">{{ expanded.has(row.key) ? 'expand_more' : 'chevron_right' }}</mat-icon>
+          <ng-container *ngTemplateOutlet="cause"></ng-container>
+        </button>
+        @if (expanded.has(row.key)) {
+          <section class="breakdown" [attr.aria-label]="row.fault + ' by machine'">
+            <div class="pareto-row subheader">
+              <span>Machine</span><span>Duration</span><span>Share of {{ row.fault }}</span><span>Cumulative</span>
+            </div>
+            @for (detail of row.machines; track detail.key) {
+              <div class="pareto-row machine">
+                <span class="fault-name">
+                  <strong>{{ detail.machine }}</strong>
+                  <small>{{ detail.count }} {{ detail.count === 1 ? 'occurrence' : 'occurrences' }}</small>
+                </span>
+                <ng-container *ngTemplateOutlet="metrics; context: { $implicit: detail }"></ng-container>
+              </div>
+            }
+          </section>
+        }
+      } @else {
+        <div class="pareto-row"><ng-container *ngTemplateOutlet="cause"></ng-container></div>
+      }
+    }
   </section>
 
   <ng-template #emptyState>

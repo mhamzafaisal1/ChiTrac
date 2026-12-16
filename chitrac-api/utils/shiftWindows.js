@@ -56,8 +56,10 @@ function excludeScheduledBreaks(window, shift, day, shiftStart, overnight) {
 
 // Undefined keeps the existing wall-clock behavior for installations without a schedule.
 function buildProductionSessionWindows(shifts, start, end) {
-  const validShifts = shifts.filter((shift) => getShiftTimeComponents(shift));
-  if (!validShifts.length) return undefined;
+  if (!shifts.length) return undefined;
+  // An unreadable configured shift must never turn the whole request into production time.
+  const validShifts = shifts.filter(shift => shift?.timestamps?.start != null &&
+    shift.timestamps.end != null && getShiftTimeComponents(shift));
 
   const windows = validShifts.flatMap((shift) =>
     buildShiftScopedSessionWindows(shift, start, end, { excludeBreaks: true })

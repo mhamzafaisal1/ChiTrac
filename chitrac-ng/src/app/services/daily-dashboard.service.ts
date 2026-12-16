@@ -177,7 +177,7 @@ getItemsSummary(start: string, end: string, serial?: number, shiftId?: string | 
     start: string,
     end: string,
     serial?: number | null,
-    options?: { productionOnly: boolean; shiftId: string | null }
+    options: { productionOnly: boolean; shiftId: string | null } = { productionOnly: true, shiftId: null }
   ): Observable<{ context: any; summaries: any[] }> {
     let params = new HttpParams().set('start', start).set('end', end);
     if (serial !== undefined && serial !== null) params = params.set('serial', String(serial));

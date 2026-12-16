@@ -24,24 +24,26 @@ const DOWNTIME_CATEGORIES: { key: DowntimeCategory; label: string }[] = [
 const DEFAULT_CATEGORIES: DowntimeCategory[] = ['fault', 'paused'];
 const CATEGORY_STORAGE_KEY = 'chitrac.downtimePareto.categories';
 
-interface ParetoSource {
-  category: DowntimeCategory;
-  fault: string;
+interface Contribution {
+  key: string;
   machine: string;
   count: number;
   seconds: number;
 }
 
-interface ParetoRow {
-  category: DowntimeCategory;
-  fault: string;
-  machine: string;
-  count: number;
-  seconds: number;
+interface Ranked {
   duration: string;
   share: number;
   cumulative: number;
 }
+
+interface Cause extends Contribution {
+  category: DowntimeCategory;
+  fault: string;
+  machines: (Contribution & Ranked)[];
+}
+
+type ParetoRow = Cause & Ranked;
 
 @Component({
   selector: 'app-downtime-pareto',
@@ -70,7 +72,9 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
   readonly categoryOptions = DOWNTIME_CATEGORIES;
   enabledCategories = new Set<DowntimeCategory>(this.loadCategoryPreference());
   categoryTotals: Record<DowntimeCategory, number> = { fault: 0, paused: 0, offline: 0 };
-  private sourceRows: ParetoSource[] = [];
+  private sourceRows: Cause[] = [];
+  readonly expanded = new Set<string>();
+  private request?: Subscription;
   private themeSubscription?: Subscription;
   private destroy$ = new Subject<void>();
   private pollingSubscription: Subscription | null = null;
@@ -125,9 +129,10 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   fetchData(): void {
+    this.request?.unsubscribe();
     if (!this.startTime || !this.endTime) return;
     this.isLoading = true;
-    this.loadParetoData().pipe(takeUntil(this.destroy$)).subscribe({
+    this.request = this.loadParetoData().pipe(takeUntil(this.destroy$)).subscribe({
       next: (response) => {
         this.processRows(response?.summaries || []);
         this.isLoading = false;
@@ -154,6 +159,8 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private loadModalData(): void {
+    this.request?.unsubscribe();
+    this.isLoading = false;
     const summaries = this.extractSummaries(this.preloadedData);
     if (summaries) {
       this.processRows(summaries);
@@ -171,24 +178,7 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
       return;
     }
 
-    this.isLoading = true;
-    this.dailyDashboardService.getDowntimeSummary(
-      new Date(this.startTime).toISOString(),
-      new Date(this.endTime).toISOString(),
-      machineSerial,
-      { productionOnly: true, shiftId: this.shiftId }
-    )
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (response) => {
-          this.processRows(response?.summaries || []);
-          this.isLoading = false;
-        },
-        error: () => {
-          this.clearRows();
-          this.isLoading = false;
-        },
-      });
+    this.fetchData();
   }
 
   private subscribeToDashboardCache(): void {
@@ -230,34 +220,58 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private processRows(summaries: any[]): void {
-    const expanded = summaries.flatMap(summary => {
+    const causes = new Map<string, { row: Omit<Cause, 'machines'>; machines: Map<string, Contribution> }>();
+    const embedded = this.isDashboardMode();
+    // Older responses carry individual fault events instead of per-machine totals.
+    const contributions = summaries.flatMap(summary => {
       if (!Array.isArray(summary.faults) || !summary.faults.length) return [summary];
-      const machines = new Map<string, any>();
-      for (const fault of summary.faults) {
-        const serial = fault.machineSerial ?? 'unknown';
-        const key = String(serial);
-        const row = machines.get(key) || { ...summary, machineName: fault.machineName || `Machine ${serial}`, machineSerial: serial, count: 0, totalDurationSeconds: 0 };
-        row.count++;
-        row.totalDurationSeconds += Number(fault.durationSeconds || 0);
-        machines.set(key, row);
-      }
-      return [...machines.values()];
+      return summary.faults.map((event: any) => ({
+        category: summary.category, code: summary.code, name: summary.name,
+        machineName: event.machineName ?? summary.machineName,
+        machineSerial: event.machineSerial ?? summary.machineSerial,
+        count: 1, totalDurationSeconds: event.durationSeconds
+      }));
     });
-    this.sourceRows = expanded
-      .map((summary): ParetoSource => {
-        const category = this.categoryOf(summary);
-        const name = summary.name || (category === 'fault' ? 'Fault' : category === 'paused' ? 'Paused' : 'Offline');
-        return {
-          category,
-          machine: `${summary.machineName || ((this.serial ?? this.machineSerial) ? 'Machine' : 'All machines')}${summary.machineSerial != null ? ' · Serial ' + summary.machineSerial : (this.serial ?? this.machineSerial) ? ' · Serial ' + (this.serial ?? this.machineSerial) : ''}`,
-          // Fault codes identify the alarm; paused/offline codes (0/-1) add nothing.
-          fault: category === 'fault' && summary.code != null ? `${name} (${summary.code})` : name,
-          count: Number(summary.count || 0),
-          seconds: Number(summary.totalDurationSeconds || 0),
+    for (const summary of contributions) {
+      const seconds = Number(summary.totalDurationSeconds || 0);
+      const count = Number(summary.count || 0);
+      if (!(seconds > 0 || count > 0)) continue;
+      const category = this.categoryOf(summary);
+      const name = String(summary.name || (category === 'fault' ? 'Fault' : this.categoryLabel(category))).trim();
+      const code = String(summary.code ?? '').trim();
+      const fault = category === 'fault' && code ? name + ' (' + code + ')' : name;
+      // Match the fault report's code/name identity. Pause and offline labels vary by machine.
+      const key = category === 'fault'
+        ? JSON.stringify([category, code, name.toLowerCase().replace(/\s+/g, ' ')])
+        : category;
+      const serial = summary.machineSerial ?? this.serial ?? this.machineSerial;
+      const machine = (summary.machineName || (serial == null ? 'Unknown machine' : 'Machine'))
+        + (serial == null ? '' : ' · Serial ' + serial);
+      const machineKey = serial == null ? 'name:' + machine : String(serial);
+      let group = causes.get(key);
+      if (!group) {
+        group = {
+          row: {
+            key, category, fault: embedded || category === 'fault' ? fault : this.categoryLabel(category),
+            machine: embedded ? machine : '', seconds: 0, count: 0
+          },
+          machines: new Map()
         };
-      })
-      .filter((row) => row.seconds > 0 || row.count > 0)
-      .sort((a, b) => b.seconds - a.seconds || b.count - a.count);
+        causes.set(key, group);
+      }
+      const { row, machines } = group;
+      row.seconds += seconds;
+      row.count += count;
+      if (embedded) continue;
+      const detail = machines.get(machineKey) ?? { key: machineKey, machine, seconds: 0, count: 0 };
+      detail.seconds += seconds;
+      detail.count += count;
+      machines.set(machineKey, detail);
+    }
+
+    this.sourceRows = Array.from(causes.values(), ({ row, machines }) => ({
+      ...row, machines: this.rank([...machines.values()], row.seconds)
+    }));
 
     this.categoryTotals = { fault: 0, paused: 0, offline: 0 };
     for (const row of this.sourceRows) this.categoryTotals[row.category] += row.seconds;
@@ -292,19 +306,31 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private applyCategoryFilter(): void {
-    const sorted = this.sourceRows.filter((row) => this.enabledCategories.has(row.category));
-    this.totalDuration = sorted.reduce((sum, row) => sum + row.seconds, 0);
-    this.totalCount = sorted.reduce((sum, row) => sum + row.count, 0);
+    const visible = this.sourceRows.filter(row => this.enabledCategories.has(row.category));
+    this.totalDuration = visible.reduce((sum, row) => sum + row.seconds, 0);
+    this.totalCount = visible.reduce((sum, row) => sum + row.count, 0);
+    this.rows = this.rank(visible, this.totalDuration);
+    for (const key of this.expanded) {
+      if (!this.rows.some(row => row.key === key)) this.expanded.delete(key);
+    }
+  }
+
+  private rank<T extends Contribution>(rows: T[], total: number): (T & Ranked)[] {
+    rows.sort((a, b) => b.seconds - a.seconds || b.count - a.count || a.key.localeCompare(b.key, undefined, { numeric: true }));
     let running = 0;
-    this.rows = sorted.map((row) => {
+    return rows.map(row => {
       running += row.seconds;
       return {
         ...row,
         duration: this.formatDuration(row.seconds),
-        share: this.totalDuration ? Math.round((row.seconds / this.totalDuration) * 100) : 0,
-        cumulative: this.totalDuration ? Math.round((running / this.totalDuration) * 100) : 0,
+        share: total ? Math.round(row.seconds / total * 100) : 0,
+        cumulative: total ? Math.round(running / total * 100) : 0
       };
     });
+  }
+
+  toggleCause(key: string): void {
+    if (!this.expanded.delete(key)) this.expanded.add(key);
   }
 
   private detectTheme(): void {
@@ -350,6 +376,7 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private syncTimeframeFromService(): void {
+    this.expanded.clear();
     this.startTime = this.dateTimeService.getStartTime();
     this.endTime = this.dateTimeService.getEndTime();
   }
@@ -386,6 +413,7 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
 
   private getMachineSerial(): number | null {
     const value = this.machineSerial ?? this.serial;
+    if (value == null || value === '') return null;
     const numeric = Number(value);
     return Number.isFinite(numeric) ? numeric : null;
   }
@@ -398,7 +426,9 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
   private loadParetoData() {
     return this.dailyDashboardService.getDowntimeSummary(
       new Date(this.startTime).toISOString(),
-      new Date(this.endTime).toISOString()
+      new Date(this.endTime).toISOString(),
+      this.isDashboardMode() ? this.getMachineSerial() : null,
+      { productionOnly: true, shiftId: this.isDashboardMode() ? this.shiftId : this.dateTimeService.getShiftId() || null }
     );
   }
 
@@ -423,6 +453,7 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private clearRows(): void {
+    this.expanded.clear();
     this.sourceRows = [];
     this.categoryTotals = { fault: 0, paused: 0, offline: 0 };
     this.rows = [];

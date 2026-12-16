@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { SimpleChange } from '@angular/core';
-import { of } from 'rxjs';
+import { of, Subject, EMPTY } from 'rxjs';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { DowntimeParetoComponent } from './downtime-pareto.component';
 import { DailyDashboardService } from '../services/daily-dashboard.service';
 import { FaultService } from '../services/fault.service';
@@ -104,5 +106,112 @@ describe('Downtime Pareto categories', () => {
     component.toggleCategory('paused');
     expect(component.rows.map(row => row.fault)).toEqual(['Legacy fault']);
     expect(component.totalDuration).toBe(60);
+  });
+
+  it('groups repeated statuses by cause and serial, ranking children against their own cause', () => {
+    const component = create();
+    const data = [
+      { name: 'Paused', code: 0, machineSerial: 1, machineName: 'Line', count: 1, totalDurationSeconds: 20 },
+      { name: 'System_Paused', code: '0', machineSerial: 1, machineName: 'Line', count: 2, totalDurationSeconds: 40 },
+      { name: 'Paused', code: 0, machineSerial: 2, machineName: 'Line', count: 1, totalDurationSeconds: 30 },
+      { name: 'Jam', code: 111, machineSerial: 1, count: 1, totalDurationSeconds: 40 },
+      { name: ' JAM ', code: '111', machineSerial: 2, count: 1, totalDurationSeconds: 20 },
+      { name: 'Other', code: 111, machineSerial: 1, count: 1, totalDurationSeconds: 30 },
+      { name: 'Offline', code: -1, machineSerial: 2, count: 1, totalDurationSeconds: 10 },
+      { name: 'Disconnected', code: -1, machineSerial: 1, count: 2, totalDurationSeconds: 10 }
+    ];
+    (component as any).processRows(data);
+    expect(component.totalDuration).toBe(180);
+    expect(component.totalCount).toBe(7);
+    expect(component.rows.map(row => row.seconds)).toEqual([90, 60, 30]);
+    expect(component.rows.map(row => row.cumulative)).toEqual([50, 83, 100]);
+    const paused = component.rows[0];
+    expect(paused.share).toBe(50);
+    expect(paused.machines.map(row => [row.key, row.count, row.seconds, row.share, row.cumulative]))
+      .toEqual([['1', 3, 60, 67, 67], ['2', 1, 30, 33, 100]]);
+    component.toggleCause(paused.key);
+    (component as any).processRows([...data].reverse());
+    expect(component.expanded.has(paused.key)).toBeTrue();
+    component.toggleCategory('offline');
+    expect(component.totalDuration).toBe(200);
+    expect(component.rows.at(-1)?.machines.length).toBe(2);
+    component.toggleCategory('paused');
+    expect(component.expanded.size).toBe(0);
+    expect(component.totalCount).toBe(6);
+    expect(component.rows.at(-1)?.cumulative).toBe(100);
+    (component as any).processRows([]);
+    expect(component.rows).toEqual([]);
+    expect(component.totalCount).toBe(0);
+  });
+
+  it('keeps embedded machine rows flat', () => {
+    const component = create();
+    component.mode = 'dashboard';
+    component.machineSerial = 123;
+    (component as any).processRows(summaries);
+    expect(component.rows[0].machines).toEqual([]);
+    expect(component.rows[0].machine).toContain('123');
+  });
+});
+
+describe('Standalone Downtime Pareto requests', () => {
+  it('clips Today, refresh, polling and picker requests and expands without another request', () => {
+    const confirm = new Subject<void>();
+    let shiftId = '';
+    let poll!: () => any;
+    TestBed.configureTestingModule({
+      imports: [DowntimeParetoComponent],
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: ThemeService, useValue: { isDark: false, isDark$: of(false) } },
+        { provide: FaultService, useValue: {} },
+        { provide: DashboardTimeframeService, useValue: {} },
+        { provide: WebsocketService, useValue: {} },
+        { provide: PollingService, useValue: { poll: (fn: () => any) => { poll = fn; return EMPTY; } } },
+        { provide: DateTimeService, useValue: {
+          confirmTrigger$: confirm, getConfirmed: () => true, getLiveMode: () => true,
+          getShiftId: () => shiftId, setEndTime() {},
+          getStartTime: () => '2026-12-15T06:00:00Z', getEndTime: () => '2026-12-15T18:00:00Z'
+        } }
+      ]
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(DowntimeParetoComponent);
+    const component = fixture.componentInstance;
+    component.enabledCategories = new Set(['paused']);
+    const request = () => {
+      const req = http.expectOne(r => r.url === '/api/downtime/analytics/summary');
+      expect(req.request.params.get('productionOnly')).toBe('true');
+      expect(req.request.params.get('shiftId')).toBe(shiftId || null);
+      expect(req.request.params.has('serial')).toBeFalse();
+      return req;
+    };
+    const data = { summaries: [1, 2].map(machineSerial => ({
+      machineSerial, name: 'System_Paused', code: 0, count: 1, totalDurationSeconds: 120
+    })) };
+    fixture.detectChanges();
+    request().flush(data);
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('button.cause');
+    button.click();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(fixture.nativeElement.querySelectorAll('.machine').length).toBe(2);
+    http.verify();
+    component.refreshData();
+    request().flush(data);
+    poll().subscribe();
+    request().flush(data);
+    expect(component.expanded.size).toBe(1);
+    component.refreshData();
+    const obsolete = request();
+    shiftId = 'selected-shift';
+    confirm.next();
+    expect(obsolete.cancelled).toBeTrue();
+    expect(component.expanded.size).toBe(0);
+    request().flush(data);
+    poll().subscribe();
+    request().flush(data);
+    http.verify();
   });
 });
