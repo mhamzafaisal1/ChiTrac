@@ -300,3 +300,12 @@
   }
 }
 
+
+.layout-actions {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+}

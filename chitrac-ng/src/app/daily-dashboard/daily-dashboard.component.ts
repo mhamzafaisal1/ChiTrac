@@ -31,8 +31,8 @@ import { LayoutEditService } from '../services/layout-edit.service';
 import { DailyDashboardGridLayout, SettingsService } from '../services/settings.service';
 import { DashboardCacheScope, WebsocketConnectionStatus, WebsocketService } from '../services/websocket.service';
 import { UserService } from '../user.service';
-import { DailyDashboardLayout, DailyLayoutActivation } from '../services/daily-layout.models';
-import { CreateDailyLayoutDialogComponent, LoadDailyLayoutDialogComponent } from './daily-layout-dialogs.component';
+import { DailyDashboardLayout, LayoutActivation } from '../services/dashboard-layout.models';
+import { CreateDashboardLayoutDialogComponent, LoadDashboardLayoutDialogComponent } from '../components/dashboard-layout-dialogs.component';
 
 import { ThemeService } from '../services/theme.service';
 interface DailyChartTile {
@@ -360,7 +360,7 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
           const working = preferences?.dashboardLayouts?.experimentalDailyDashboard;
           const reference = preferences?.defaultDailyDashboardLayout;
           if (!reference || !this.canSaveNamedLayout) return of(working);
-          return this.settingsService.getDailyLayouts().pipe(
+          return this.settingsService.getLayouts('daily').pipe(
             map(library => library.layouts.find(entry =>
               entry.scope === reference.scope && entry.id === reference.id
             )?.layout ?? working),
@@ -431,7 +431,7 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
 
   openCreateLayout(): void {
     if (!this.layoutEditing || !this.canSaveNamedLayout || this.namedLayoutDialog || this.chartLayoutDialog || this.layoutSaveDialog) return;
-    this.openNamedLayoutDialog(this.dialog.open(CreateDailyLayoutDialogComponent, {
+    this.openNamedLayoutDialog(this.dialog.open(CreateDashboardLayoutDialogComponent, {
       width: '520px', maxWidth: '94vw', autoFocus: false,
       data: { layout: this.copyDailyLayout(), systemAllowed: this.userService.hasPermissionLevel(7) }
     }));
@@ -439,7 +439,7 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
 
   openLoadLayout(): void {
     if (!this.layoutEditing || !this.canSaveNamedLayout || this.namedLayoutDialog || this.chartLayoutDialog || this.layoutSaveDialog) return;
-    this.openNamedLayoutDialog(this.dialog.open(LoadDailyLayoutDialogComponent, {
+    this.openNamedLayoutDialog(this.dialog.open(LoadDashboardLayoutDialogComponent, {
       width: '520px', maxWidth: '94vw', autoFocus: false,
       data: { hasUnsavedChanges: this.hasUnsavedLayoutChanges() }
     }));
@@ -447,7 +447,7 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
 
   private openNamedLayoutDialog(ref: MatDialogRef<any>): void {
     this.namedLayoutDialog = ref;
-    ref.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result: DailyLayoutActivation | undefined) => {
+    ref.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result: LayoutActivation<DailyDashboardLayout> | undefined) => {
       this.namedLayoutDialog = undefined;
       if (!result) return;
       const layout = result.layout.layout;

@@ -1,3 +1,5 @@
+const tableLayouts = require('../utils/tableDashboardLayouts');
+const librarySchemaFor = require('../utils/layoutLibrarySchema');
 const Ajv = require('ajv');
 const { librarySchema } = require('../utils/productionLayouts');
 const { librarySchema: dailyLibrarySchema } = require('../utils/dailyDashboardLayouts');
@@ -196,6 +198,8 @@ const schema = {
     dashboardLayouts: dashboardLayoutsSchema,
     productionScreenLayouts: librarySchema,
     dailyDashboardLayouts: dailyLibrarySchema,
+    machineDashboardLayouts: librarySchemaFor(tableLayouts.machine.schema),
+    operatorDashboardLayouts: librarySchemaFor(tableLayouts.operator.schema),
     userSessionExpirationHours: {
       type: 'number',
       exclusiveMinimum: 0,
@@ -268,6 +272,8 @@ function buildDefaultPreferences(config = {}) {
     dashboardLayouts: {},
     productionScreenLayouts: {},
     dailyDashboardLayouts: {},
+    machineDashboardLayouts: {},
+    operatorDashboardLayouts: {},
     userSessionExpirationHours: Number(config.userSessionExpirationHours) > 0
       ? Number(config.userSessionExpirationHours)
       : 48,
@@ -392,6 +398,8 @@ function normalizePreferences(input = {}, existing = {}, config = {}, options = 
     dashboardLayouts: normalizeDashboardLayouts(dashboardLayouts),
     productionScreenLayouts: existing.productionScreenLayouts || {},
     dailyDashboardLayouts: existing.dailyDashboardLayouts || {},
+    machineDashboardLayouts: existing.machineDashboardLayouts || {},
+    operatorDashboardLayouts: existing.operatorDashboardLayouts || {},
     userSessionExpirationHours,
     userPermissionsLevels,
     timestamps: {

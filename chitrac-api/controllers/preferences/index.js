@@ -1,3 +1,5 @@
+const { registerLayoutRoutes } = require('./dashboard-layouts');
+const tableLayouts = require('../../utils/tableDashboardLayouts');
 const express = require('express');
 const { registerProductionLayoutRoutes } = require('./production-layouts');
 const { registerDailyLayoutRoutes } = require('./daily-layouts');
@@ -509,7 +511,7 @@ function constructor(server) {
     try {
       const existing = await systemPreferences.ensureSystemPreferences(db, config);
       const preferences = systemPreferencesSchema.utils.normalizePreferences(req.body, existing, config);
-      const { _id, productionScreenLayouts, dailyDashboardLayouts, ...updates } = preferences;
+      const { _id, productionScreenLayouts, dailyDashboardLayouts, machineDashboardLayouts, operatorDashboardLayouts, ...updates } = preferences;
       await systemPreferencesCollection.updateOne(
         { _id: SYSTEM_SINGLETON_ID },
         { $set: updates, $setOnInsert: { _id }, $unset: { createdAt: '', updatedAt: '' } },
@@ -533,7 +535,7 @@ function constructor(server) {
         config,
         { preserveExistingSystemName: false }
       );
-      const { _id, productionScreenLayouts, dailyDashboardLayouts, ...updates } = preferences;
+      const { _id, productionScreenLayouts, dailyDashboardLayouts, machineDashboardLayouts, operatorDashboardLayouts, ...updates } = preferences;
       await systemPreferencesCollection.updateOne(
         { _id: SYSTEM_SINGLETON_ID },
         { $set: updates, $setOnInsert: { _id }, $unset: { createdAt: '', updatedAt: '', systemName: '' } },
@@ -571,7 +573,7 @@ function constructor(server) {
         existing,
         config
       );
-      const { _id, productionScreenLayouts, dailyDashboardLayouts, ...updates } = preferences;
+      const { _id, productionScreenLayouts, dailyDashboardLayouts, machineDashboardLayouts, operatorDashboardLayouts, ...updates } = preferences;
 
       await systemPreferencesCollection.updateOne(
         { _id: SYSTEM_SINGLETON_ID },
@@ -712,7 +714,10 @@ function constructor(server) {
   });
 
   registerProductionLayoutRoutes(router,{db,config,systemPreferences,requireUser,requirePermissionLevel});
-  registerDailyLayoutRoutes(router,{db,config,systemPreferences,requireUser,requirePermissionLevel});
+  const layoutDependencies = { db, config, systemPreferences, requireUser, requirePermissionLevel };
+  registerDailyLayoutRoutes(router, layoutDependencies);
+  registerLayoutRoutes(router, layoutDependencies, tableLayouts.machine);
+  registerLayoutRoutes(router, layoutDependencies, tableLayouts.operator);
 
   router.get('/system', getSystemPreferences);
   router.get('/system/config', getSystemPreferences);

@@ -31,7 +31,7 @@ function harness() {
         }
         for (const [path, value] of Object.entries(filter)) {
           if (path !== key && value?.$exists !== undefined && (get(doc, path) !== undefined) !== value.$exists) return { matchedCount: 0 };
-          if (path.startsWith('defaultDailyDashboardLayout.') && get(doc, path) !== value) return { matchedCount: 0 };
+          if (/^default\w+DashboardLayout\./.test(path) && get(doc, path) !== value) return { matchedCount: 0 };
         }
         if (failActivation && key === 'userId' && update.$set?.defaultDailyDashboardLayout &&
             !Object.keys(update.$set).some(path => path.startsWith('dailyDashboardLayouts.'))) {
@@ -208,4 +208,85 @@ test('daily routes require an authenticated account and the production screensâ€
   assert.equal((await request('GET /daily-layouts', { authUserId: 'alice', level: 7, tokenPayload: { bypassed: true } })).status, 401);
   assert.equal((await request('POST /daily-layouts/system', { authUserId: 'alice', level: 8 })).status, 403);
   assert.equal((await request('POST /daily-layouts/system', { authUserId: 'alice', level: 7, body: { name: 'Shared', layout: layout() } })).status, 200);
+});
+
+const { createLayoutStore } = require('../controllers/preferences/dashboard-layouts');
+const tables = require('../utils/tableDashboardLayouts');
+
+for (const [dashboard, options] of Object.entries(tables)) {
+  const machine = dashboard === 'machine';
+  const field = machine ? 'defaultMachineDashboardLayout' : 'defaultOperatorDashboardLayout';
+  const card = machine ? 'Shift' : 'Operators';
+  const column = machine ? 'Machine Name' : 'Operator Name';
+  const snapshot = {
+    summaryCardOrder: ['Total Count', card], summaryCardVisibility: { [card]: false },
+    tableColumnOrder: [column, 'Status'], tableColumnVisibility: { PPH: false, Efficiency: true }
+  };
+  test(dashboard + ' saves all four settings, scopes entries and only updates the requesting user default', async () => {
+    const h = harness();
+    const store = createLayoutStore(h.dependencies, options);
+    const original = structuredClone(h.userDocs.get('alice').dashboardLayouts);
+    const personal = await store.create('alice', 'user', { name: 'Line', layout: snapshot, setAsDefault: true });
+    const ref = { scope: 'user', id: personal.layout.id };
+    assert.deepEqual(personal.preferences[field], ref);
+    assert.deepEqual((await store.list('bob')).layouts, []);
+    await assert.rejects(store.load('bob', ref), { status: 404 });
+    const shared = await store.create('alice', 'system', { name: 'Line', layout: snapshot });
+    assert.deepEqual(shared.preferences[field], ref);
+    assert.deepEqual((await store.list('bob')).layouts, [shared.layout]);
+    const system = { scope: 'system', id: shared.layout.id };
+    assert.deepEqual((await store.load('bob', { ...system, setAsDefault: true })).preferences[field], system);
+    assert.deepEqual((await store.load('alice', { ...system, setAsDefault: false })).preferences[field], ref);
+    await assert.rejects(store.load('alice', { ...system, setAsDefault: false, clearDefault: true }), { status: 409 });
+    const cleared = await store.load('alice', { ...ref, setAsDefault: false, clearDefault: true });
+    assert.equal(cleared.preferences[field], null);
+    assert.deepEqual(cleared.layout.layout, snapshot);
+    assert.deepEqual(cleared.preferences.dashboardLayouts, original);
+    assert.deepEqual((await store.list('bob')).defaultLayout, system);
+    await assert.rejects(store.create('bob', 'system', { name: 'Line', layout: snapshot }), { status: 409 });
+  });
+
+  test(dashboard + ' excludes a damaged default while keeping other layouts available', async () => {
+    const h = harness();
+    const store = createLayoutStore(h.dependencies, options);
+    const saved = await store.create('alice', 'user', { name: 'First', layout: snapshot, setAsDefault: true });
+    const other = await store.create('alice', 'user', { name: 'Second', layout: snapshot });
+    const library = h.userDocs.get('alice')[dashboard + 'DashboardLayouts'];
+    delete library[saved.layout.id].layout.tableColumnOrder;
+    assert.deepEqual((await store.list('alice')).layouts, [other.layout]);
+    await assert.rejects(store.load('alice', { scope: 'user', id: saved.layout.id }), { status: 400 });
+  });
+
+  test(dashboard + ' rejects foreign, malformed and incomplete layouts', async () => {
+    const store = createLayoutStore(harness().dependencies, options);
+    for (const override of [
+      { summaryCardOrder: [machine ? 'Operators' : 'Shift'] }, { tableColumnOrder: ['Status', 'Status'] },
+      { tableColumnVisibility: { Status: false } }, { summaryCardVisibility: { [card]: 1 } },
+      { summaryCardOrder: undefined }, { dateRange: 'today' }
+    ]) {
+      await assert.rejects(store.create('alice', 'user', { name: 'Invalid', layout: { ...snapshot, ...override } }), { status: 400 });
+    }
+    assert.deepEqual((await store.list('alice')).layouts, []);
+  });
+}
+
+test('same layout name can be a separate default on all three dashboards', async () => {
+  const h = harness();
+  await h.store.create('alice', 'user', { name: 'Morning', layout: layout(), setAsDefault: true });
+  for (const options of Object.values(tables)) {
+    await createLayoutStore(h.dependencies, options).create('alice', 'system', {
+      name: 'Morning', setAsDefault: true,
+      layout: { summaryCardOrder: [], summaryCardVisibility: {}, tableColumnOrder: ['Status'], tableColumnVisibility: {} }
+    });
+  }
+  const user = h.userDocs.get('alice');
+  assert.equal(user.defaultDailyDashboardLayout.scope, 'user');
+  assert.equal(user.defaultMachineDashboardLayout.scope, 'system');
+  assert.equal(user.defaultOperatorDashboardLayout.scope, 'system');
+  const system = h.systemDocs.get('system-preferences');
+  const updates = [];
+  await systemModule.ensureSystemPreferences({ collection: () => ({ findOne: async () => system, updateOne: async (_, update) => updates.push(update) }) }, {});
+  for (const key of ['machineDashboardLayouts', 'operatorDashboardLayouts']) {
+    assert.equal(Object.hasOwn(updates[0].$set, key), false);
+  }
 });

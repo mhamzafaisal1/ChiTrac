@@ -5,7 +5,6 @@ const chartIds = [
   'machine-status', 'machine-timeline', 'machine-oee', 'item-totals',
   'machine-group-efficiency', 'top-operators', 'daily-counts'
 ];
-const idPattern = '^[a-f0-9]{64}$';
 const layoutSchema = {
   type: 'object',
   required: ['gridLayout', 'chartOrder', 'chartVisibility'],
@@ -22,18 +21,7 @@ const layoutSchema = {
     }
   }
 };
-const librarySchema = {
-  type: 'object', propertyNames: { pattern: idPattern },
-  additionalProperties: {
-    type: 'object', required: ['id', 'name', 'layout', 'createdAt'], additionalProperties: false,
-    properties: {
-      id: { type: 'string', pattern: idPattern },
-      name: { type: 'string', minLength: 1, maxLength: 80 },
-      layout: layoutSchema,
-      createdAt: { type: 'string', format: 'date-time' }
-    }
-  }
-};
+const librarySchema = require('./layoutLibrarySchema')(layoutSchema);
 const validate = new Ajv().compile(layoutSchema);
 
 function sanitizeDailyLayout(input) {

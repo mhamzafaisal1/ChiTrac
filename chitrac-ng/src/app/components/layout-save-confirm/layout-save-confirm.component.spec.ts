@@ -108,6 +108,7 @@ for (const [type, method, serverSave, localSave] of dashboards) {
       dashboard.settingsService[serverSave].and.returnValue(response);
       dashboard.userService = { getToken: () => 'test-token' };
       dashboard.layoutEditService = { setEditing: jasmine.createSpy('setEditing') };
+      dashboard.layouts = { workingLayoutSaved: jasmine.createSpy('workingLayoutSaved') };
       dashboard.layoutSnapshot = { draft: true };
       dashboard.getSummaryCardOrder = () => ['Machines'];
       dashboard.getChartOrder = () => ['machine-timeline'];
@@ -133,6 +134,9 @@ for (const [type, method, serverSave, localSave] of dashboards) {
       response.next({});
       response.complete();
       expect(dashboard.layoutEditService.setEditing).toHaveBeenCalledOnceWith(false);
+      if (type === MachineDashboardComponent || type === OperatorAnalyticsDashboardComponent) {
+        expect(dashboard.layouts.workingLayoutSaved).toHaveBeenCalledTimes(1);
+      }
       expect(dashboard.layoutSnapshot).toBeNull();
     });
 
@@ -150,6 +154,9 @@ for (const [type, method, serverSave, localSave] of dashboards) {
       expect(dashboard.settingsService[serverSave]).not.toHaveBeenCalled();
       expect(dashboard.settingsService[localSave]).toHaveBeenCalled();
       expect(dashboard.layoutEditService.setEditing).toHaveBeenCalledOnceWith(false);
+      if (type === MachineDashboardComponent || type === OperatorAnalyticsDashboardComponent) {
+        expect(dashboard.layouts.workingLayoutSaved).not.toHaveBeenCalled();
+      }
       expect(dashboard.layoutSnapshot).toBeNull();
     });
   });

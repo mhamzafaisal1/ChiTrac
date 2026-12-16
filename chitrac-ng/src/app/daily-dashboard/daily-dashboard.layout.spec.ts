@@ -244,7 +244,7 @@ describe('Daily dashboard layout state', () => {
     const named = { gridLayout: '2x2', chartVisibility: visibility(4) };
     const saved = { defaultDailyDashboardLayout: { scope: 'system', id: 'a' },
       dashboardLayouts: { experimentalDailyDashboard: working } };
-    settings.getDailyLayouts = jasmine.createSpy().and.returnValue(of({ layouts: [
+    settings.getLayouts = jasmine.createSpy().and.returnValue(of({ layouts: [
       { scope: 'user', id: 'a', layout: working }, { scope: 'system', id: 'a', layout: named }
     ] }));
     preferences.next(saved);
@@ -254,7 +254,7 @@ describe('Daily dashboard layout state', () => {
     closed.next({ layout: { layout: working }, preferences: saved });
     preferences.next({ ...saved, theme: 'dark' });
     expect(dashboard.gridLayout).toBe('3x2');
-    expect(settings.getDailyLayouts).toHaveBeenCalledTimes(1);
+    expect(settings.getLayouts).toHaveBeenCalledTimes(1);
     user.user.next(null);
     user.user.next({ username: 'alice' });
     preferences.next(saved);
@@ -263,7 +263,7 @@ describe('Daily dashboard layout state', () => {
 
   it('ignores a delayed default lookup after a new layout has been selected', () => {
     const pending = new Subject<any>();
-    settings.getDailyLayouts = () => pending;
+    settings.getLayouts = () => pending;
     const ref = { scope: 'system', id: 'a' };
     preferences.next({ defaultDailyDashboardLayout: ref });
     editor.toggle();
@@ -274,7 +274,7 @@ describe('Daily dashboard layout state', () => {
   });
 
   it('falls back to the saved working layout when a named default is unavailable', () => {
-    settings.getDailyLayouts = jasmine.createSpy().and.returnValue(of({ layouts: [] }));
+    settings.getLayouts = jasmine.createSpy().and.returnValue(of({ layouts: [] }));
     preferences.next({ defaultDailyDashboardLayout: { scope: 'user', id: 'gone' },
       dashboardLayouts: { experimentalDailyDashboard: { gridLayout: '2x2', chartVisibility: visibility(4) } } });
     expect(dashboard.gridLayout).toBe('2x2');

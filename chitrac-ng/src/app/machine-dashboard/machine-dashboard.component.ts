@@ -1,3 +1,5 @@
+import { TableLayoutSession } from '../components/table-layout-session';
+import { TableDashboardLayout } from '../services/dashboard-layout.models';
 import { CASCADE_DASHBOARD_METRICS, CASCADE_MODAL_TABS, isCascadeMachine, presentMachineMetrics } from '../shared/utils/machine-presentation';
 import { FullScreenLoaderComponent } from '../components/full-screen-loader/full-screen-loader.component';
 import {
@@ -17,7 +19,7 @@ import { MatButtonModule } from "@angular/material/button";
 import { MatIconModule } from "@angular/material/icon";
 import { MatDialog } from "@angular/material/dialog";
 import { CdkDragDrop, DragDropModule, moveItemInArray } from "@angular/cdk/drag-drop";
-import { catchError, debounceTime, distinctUntilChanged, forkJoin, Observable, of, Subject, switchMap, takeUntil, tap } from "rxjs";
+import { catchError, forkJoin, Observable, of, Subject, switchMap, takeUntil, tap } from "rxjs";
 
 import { BaseTableComponent } from "../components/base-table/base-table.component";
 import { MachineService, ShiftProjectionWindow } from "../services/machine.service";
@@ -280,7 +282,6 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
   private summaryCardVisibilitySource: "server" | "local" | "default" = "default";
   private pphDisplayMode: MachinePphDisplayMode = "perMachine";
   private layoutSnapshot: MachineDashboardLayoutSnapshot | null = null;
-  private readonly summaryCardOrderSave$ = new Subject<string[]>();
   private shiftProjectionWindow: ShiftProjectionWindow | null = null;
   private allDayProjectionWindow: ShiftProjectionWindow | null = null;
   private allDayProjectionResponses: any[] | null = null;
@@ -347,7 +348,10 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
 
     this.loadInitialSummaryCardOrder();
     this.loadInitialSummaryCardVisibility();
-    this.setupSummaryCardOrderPersistence();
+    this.layouts = new TableLayoutSession(
+      'machine', this.settingsService, this.userService, this.layoutEditService, this.dialog,
+      this.destroy$, () => this.layoutEditing, layout => this.applyNamedLayout(layout)
+    );
     this.subscribeToLayoutEditing();
     this.subscribeToSystemSettings();
     this.subscribeToUserPreferences();
@@ -452,10 +456,9 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
     if (!this.layoutEditing) return;
     if (event.previousIndex === event.currentIndex) return;
     moveItemInArray(this.summaryCards, event.previousIndex, event.currentIndex);
-    this.layoutEditService.markEditsMade();
-    this.summaryCardOrder = this.mergeVisibleSummaryCardOrder(this.summaryCards.map((card) => card.label));
+    this.layouts.markChanged();
+    this.summaryCardOrder = this.mergeVisibleSummaryCardOrder(this.summaryCards.map((card) => this.getSummaryCardPreferenceKey(card.label)));
     this.allSummaryCards = this.applySummaryCardOrder(this.allSummaryCards);
-    this.settingsService.setMachineDashboardLayout(this.summaryCardOrder, this.tableColumnVisibility, this.summaryCardVisibility, this.tableColumnOrder);
 
     if (!this.userService.getToken()) {
       this.summaryCardOrderSource = "local";
@@ -465,17 +468,15 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
 
   onTableColumnVisibilityChange(visibility: Record<string, boolean>): void {
     if (this.layoutEditing) {
-      this.layoutEditService.markEditsMade();
+      this.layouts.markChanged();
     }
     this.tableColumnVisibility = this.cleanTableColumnVisibility(visibility);
-    this.settingsService.setMachineDashboardLayout(this.getSummaryCardOrder(), this.tableColumnVisibility, this.summaryCardVisibility, this.tableColumnOrder);
   }
 
   onTableColumnOrderChange(columnOrder: string[]): void {
     if (!this.layoutEditing) return;
-    this.layoutEditService.markEditsMade();
+    this.layouts.markChanged();
     this.tableColumnOrder = this.cleanTableColumnOrder(columnOrder);
-    this.settingsService.setMachineDashboardLayout(this.getSummaryCardOrder(), this.tableColumnVisibility, this.summaryCardVisibility, this.tableColumnOrder);
   }
 
   openSummaryCardVisibilityDialog(): void {
@@ -494,11 +495,10 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe((result: SummaryCardVisibilityDialogResult | undefined) => {
         if (!result) return;
-        this.layoutEditService.markEditsMade();
+        this.layouts.markChanged();
         this.summaryCardOrder = this.cleanSummaryCardOrder(result.order);
         this.summaryCardVisibility = this.cleanSummaryCardVisibility(result.visibility);
         this.syncSummaryCardsFromAll();
-        this.settingsService.setMachineDashboardLayout(this.getSummaryCardOrder(), this.tableColumnVisibility, this.summaryCardVisibility, this.tableColumnOrder);
 
         if (!this.userService.getToken()) {
           this.summaryCardOrderSource = "local";
@@ -1295,6 +1295,27 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
     return icons[label] || "dashboard";
   }
 
+  layouts!: TableLayoutSession;
+
+  createLayout(): void {
+    this.layouts.open({
+      summaryCardOrder: this.cleanSummaryCardOrder(this.getSummaryCardOrder()),
+      summaryCardVisibility: this.cleanSummaryCardVisibility(this.summaryCardVisibility),
+      tableColumnOrder: this.cleanTableColumnOrder(this.tableColumnOrder),
+      tableColumnVisibility: this.cleanTableColumnVisibility(this.tableColumnVisibility)
+    });
+  }
+
+  private applyNamedLayout(layout: TableDashboardLayout): void {
+    this.summaryCardOrder = this.cleanSummaryCardOrder(layout.summaryCardOrder);
+    this.summaryCardVisibility = this.cleanSummaryCardVisibility(layout.summaryCardVisibility);
+    this.tableColumnOrder = this.cleanTableColumnOrder(layout.tableColumnOrder);
+    this.tableColumnVisibility = this.cleanTableColumnVisibility(layout.tableColumnVisibility);
+    this.summaryCardOrderSource = 'server';
+    this.summaryCardVisibilitySource = 'server';
+    this.syncSummaryCardsFromAll();
+  }
+
   private subscribeToLayoutEditing(): void {
     this.layoutEditService.bindSession({
       id: this.layoutContextId,
@@ -1302,6 +1323,7 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
       isEditing: () => this.layoutEditing,
       setEditing: editing => this.layoutEditing = editing,
       onEnter: () => {
+        this.layouts.begin();
         this.captureLayoutSnapshot();
       },
       onExit: () => this.layoutSnapshot = null,
@@ -1328,6 +1350,7 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
 
     return this.settingsService.saveMachineDashboardLayout(this.summaryCardOrder, this.tableColumnVisibility, this.summaryCardVisibility, this.tableColumnOrder).pipe(
       tap(() => {
+        this.layouts.workingLayoutSaved();
         localStorage.removeItem(this.summaryCardOrderKey);
         localStorage.removeItem(this.summaryCardVisibilityKey);
         this.summaryCardOrderSource = "server";
@@ -1363,7 +1386,6 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
     this.summaryCardOrderSource = snapshot.summaryCardOrderSource;
     this.summaryCardVisibilitySource = snapshot.summaryCardVisibilitySource;
     this.syncSummaryCardsFromAll();
-    this.settingsService.setMachineDashboardLayout(this.summaryCardOrder, this.tableColumnVisibility, this.summaryCardVisibility, this.tableColumnOrder);
     this.summaryCardOrderSource = snapshot.summaryCardOrderSource;
     this.summaryCardVisibilitySource = snapshot.summaryCardVisibilitySource;
     this.restoreLocalLayoutStorage(snapshot);
@@ -1385,28 +1407,8 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
     }
   }
 
-  private setupSummaryCardOrderPersistence(): void {
-    this.summaryCardOrderSave$
-      .pipe(
-        debounceTime(800),
-        distinctUntilChanged((previous, current) => JSON.stringify(previous) === JSON.stringify(current)),
-        switchMap((order) =>
-          this.settingsService.saveMachineDashboardCardOrder(order).pipe(
-            tap(() => localStorage.removeItem(this.summaryCardOrderKey)),
-            catchError((error) => {
-              console.error("[MachineDashboard] Failed to save summary card order", error);
-              return of(null);
-            })
-          )
-        ),
-        takeUntil(this.destroy$)
-      )
-      .subscribe();
-  }
-
   private subscribeToUserPreferences(): void {
-    this.settingsService.userPreferences$
-      .pipe(takeUntil(this.destroy$))
+    this.layouts.workingPreferences()
       .subscribe((preferences) => {
         if (this.machineData.length) this.updateDashboardData(this.machineData);
         if (!preferences) {

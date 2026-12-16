@@ -7,6 +7,11 @@
     </div>
   </div>
 
+  <div *ngIf="layoutEditing && layouts.allowed" class="layout-actions" role="group" aria-label="Machine Dashboard layouts">
+    <button mat-stroked-button type="button" (click)="layouts.open()">Load Layout</button>
+    <button mat-stroked-button type="button" (click)="createLayout()">Create Layout</button>
+  </div>
+
   <section
     class="summary-strip"
     *ngIf="summaryCards.length || layoutEditing"

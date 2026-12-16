@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import type { NamedProductionLayout, ProductionLayoutActivation, ProductionLayoutLibrary, ProductionLayoutReference, ProductionLayoutScope } from './production-layout.models';
-import type { DailyDashboardLayout, DailyLayoutActivation, DailyLayoutLibrary, DailyLayoutReference, DailyLayoutScope, NamedDailyLayout } from './daily-layout.models';
+import type { Dashboard, LayoutByDashboard, LayoutActivation, LayoutLibrary, LayoutReference, LayoutScope, NamedLayout, DailyDashboardLayout, TableDashboardLayout } from './dashboard-layout.models';
 import { SpfLayout } from '../efficiency-screens/experimental-spf/spf-stations';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { BehaviorSubject, Observable, Subject } from 'rxjs';
@@ -9,7 +9,9 @@ import { TimeFormat, formatDisplayTime } from '../utils/time-format';
 import { ReportLayoutId } from '../reports/report-columns';
 
 export interface AppSettings {
-  dailyDashboardLayouts?: Record<string, Omit<NamedDailyLayout, 'scope'>>;
+  dailyDashboardLayouts?: Record<string, Omit<NamedLayout<DailyDashboardLayout>, 'scope'>>;
+  machineDashboardLayouts?: Record<string, Omit<NamedLayout<TableDashboardLayout>, 'scope'>>;
+  operatorDashboardLayouts?: Record<string, Omit<NamedLayout<TableDashboardLayout>, 'scope'>>;
   productionScreenLayouts?: Record<string, Omit<NamedProductionLayout, 'scope'>>;
   enableApiTokenCheck: boolean;
   showErrorModals: boolean;
@@ -64,8 +66,12 @@ export type DailyDashboardGridLayout = '3x2' | '2x2';
 export type MachinePphDisplayMode = 'perMachine' | 'perStation';
 
 export interface UserPreferences {
-  dailyDashboardLayouts?: Record<string, Omit<NamedDailyLayout, 'scope'>>;
-  defaultDailyDashboardLayout?: DailyLayoutReference | null;
+  dailyDashboardLayouts?: Record<string, Omit<NamedLayout<DailyDashboardLayout>, 'scope'>>;
+  machineDashboardLayouts?: Record<string, Omit<NamedLayout<TableDashboardLayout>, 'scope'>>;
+  operatorDashboardLayouts?: Record<string, Omit<NamedLayout<TableDashboardLayout>, 'scope'>>;
+  defaultDailyDashboardLayout?: LayoutReference | null;
+  defaultMachineDashboardLayout?: LayoutReference | null;
+  defaultOperatorDashboardLayout?: LayoutReference | null;
   productionScreenLayouts?: Record<string, Omit<NamedProductionLayout, 'scope'>>;
   defaultProductionScreenLayout?: ProductionLayoutReference | null;
   reportLayouts?: Partial<Record<ReportLayoutId, { columnOrder: string[] }>>;
@@ -90,7 +96,7 @@ export interface PromoteDashboardLayoutsResponse {
   providedIn: 'root'
 })
 export class SettingsService {
-  private readonly dailyLayoutRequestsCancelled = new Subject<void>();
+  private readonly layoutRequestsCancelled = new Subject<void>();
   private readonly productionLayoutChanges = new Subject<void>();
   readonly productionLayoutsChanged$ = this.productionLayoutChanges.asObservable();
   private settingsRequest$: Observable<AppSettings> | null = null;
@@ -160,7 +166,7 @@ export class SettingsService {
   }
 
   clearUserPreferences(): void {
-    this.dailyLayoutRequestsCancelled.next();
+    this.layoutRequestsCancelled.next();
     localStorage.removeItem('chitrac-machine-dashboard-summary-card-order');
     localStorage.removeItem('chitrac-machine-dashboard-summary-card-visibility');
     localStorage.removeItem('chitrac-operator-dashboard-summary-card-order');
@@ -374,20 +380,23 @@ export class SettingsService {
     return this.http.get<ProductionLayoutLibrary>('/api/preferences/production-layouts', this.preferenceRequestOptions);
   }
 
-  getDailyLayouts(): Observable<DailyLayoutLibrary> {
-    return this.http.get<DailyLayoutLibrary>('/api/preferences/daily-layouts', this.preferenceRequestOptions)
-      .pipe(takeUntil(this.dailyLayoutRequestsCancelled));
+  getLayouts<D extends Dashboard>(dashboard: D): Observable<LayoutLibrary<LayoutByDashboard[D]>> {
+    return this.http.get<LayoutLibrary<LayoutByDashboard[D]>>('/api/preferences/' + dashboard + '-layouts', this.preferenceRequestOptions)
+      .pipe(takeUntil(this.layoutRequestsCancelled));
   }
 
-  createDailyLayout(scope: DailyLayoutScope, name: string, layout: DailyDashboardLayout, setAsDefault = false): Observable<DailyLayoutActivation> {
-    return this.http.post<DailyLayoutActivation>('/api/preferences/daily-layouts/' + scope, { name, layout, setAsDefault }, this.preferenceRequestOptions)
-      .pipe(takeUntil(this.dailyLayoutRequestsCancelled), tap(result => this.acceptUserPreferences(result.preferences)));
+  createLayout<D extends Dashboard>(dashboard: D, scope: LayoutScope, name: string, layout: LayoutByDashboard[D], setAsDefault = false) {
+    return this.postLayout(dashboard, scope, { name, layout, setAsDefault });
   }
 
-  loadDailyLayout(reference: DailyLayoutReference, setAsDefault = false, clearDefault = false): Observable<DailyLayoutActivation> {
-    const body = { ...reference, setAsDefault, ...(clearDefault ? { clearDefault } : {}) };
-    return this.http.post<DailyLayoutActivation>('/api/preferences/daily-layouts/load', body, this.preferenceRequestOptions)
-      .pipe(takeUntil(this.dailyLayoutRequestsCancelled), tap(result => this.acceptUserPreferences(result.preferences)));
+  loadLayout<D extends Dashboard>(dashboard: D, reference: LayoutReference, setAsDefault = false, clearDefault = false) {
+    return this.postLayout(dashboard, 'load', { ...reference, setAsDefault, ...(clearDefault ? { clearDefault } : {}) });
+  }
+
+  private postLayout<D extends Dashboard>(dashboard: D, action: LayoutScope | 'load', body: object) {
+    return this.http.post<LayoutActivation<LayoutByDashboard[D]>>(
+      '/api/preferences/' + dashboard + '-layouts/' + action, body, this.preferenceRequestOptions
+    ).pipe(takeUntil(this.layoutRequestsCancelled), tap(result => this.acceptUserPreferences(result.preferences)));
   }
 
   createProductionLayout(scope: ProductionLayoutScope, name: string, stationIds: string[]): Observable<ProductionLayoutActivation> {

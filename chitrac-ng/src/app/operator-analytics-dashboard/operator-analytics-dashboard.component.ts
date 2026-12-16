@@ -1,3 +1,5 @@
+import { TableLayoutSession } from '../components/table-layout-session';
+import { TableDashboardLayout } from '../services/dashboard-layout.models';
 import { FullScreenLoaderComponent } from '../components/full-screen-loader/full-screen-loader.component';
 import { Component, OnInit, OnDestroy, ElementRef, Renderer2, ChangeDetectorRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -256,6 +258,10 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.loadInitialSummaryCardOrder();
     this.loadInitialSummaryCardVisibility();
+    this.layouts = new TableLayoutSession(
+      'operator', this.settingsService, this.userService, this.layoutEditService, this.dialog,
+      this.destroy$, () => this.layoutEditing, layout => this.applyNamedLayout(layout)
+    );
     this.subscribeToLayoutEditing();
     this.subscribeToUserPreferences();
     this.layoutEditService.register(this.layoutContextId, 'Operator Dashboard');
@@ -371,10 +377,9 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
     if (!this.layoutEditing) return;
     if (event.previousIndex === event.currentIndex) return;
     moveItemInArray(this.summaryCards, event.previousIndex, event.currentIndex);
-    this.layoutEditService.markEditsMade();
+    this.layouts.markChanged();
     this.summaryCardOrder = this.mergeVisibleSummaryCardOrder(this.summaryCards.map((card) => card.label));
     this.allSummaryCards = this.applySummaryCardOrder(this.allSummaryCards);
-    this.settingsService.setOperatorDashboardLayout(this.summaryCardOrder, this.tableColumnVisibility, this.summaryCardVisibility, this.tableColumnOrder);
 
     if (!this.userService.getToken()) {
       this.summaryCardOrderSource = 'local';
@@ -384,17 +389,15 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
 
   onTableColumnVisibilityChange(visibility: Record<string, boolean>): void {
     if (this.layoutEditing) {
-      this.layoutEditService.markEditsMade();
+      this.layouts.markChanged();
     }
     this.tableColumnVisibility = this.cleanTableColumnVisibility(visibility);
-    this.settingsService.setOperatorDashboardLayout(this.getSummaryCardOrder(), this.tableColumnVisibility, this.summaryCardVisibility, this.tableColumnOrder);
   }
 
   onTableColumnOrderChange(columnOrder: string[]): void {
     if (!this.layoutEditing) return;
-    this.layoutEditService.markEditsMade();
+    this.layouts.markChanged();
     this.tableColumnOrder = this.cleanTableColumnOrder(columnOrder);
-    this.settingsService.setOperatorDashboardLayout(this.getSummaryCardOrder(), this.tableColumnVisibility, this.summaryCardVisibility, this.tableColumnOrder);
   }
 
   openSummaryCardVisibilityDialog(): void {
@@ -413,11 +416,10 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe((result: SummaryCardVisibilityDialogResult | undefined) => {
         if (!result) return;
-        this.layoutEditService.markEditsMade();
+        this.layouts.markChanged();
         this.summaryCardOrder = this.cleanSummaryCardOrder(result.order);
         this.summaryCardVisibility = this.cleanSummaryCardVisibility(result.visibility);
         this.syncSummaryCardsFromAll();
-        this.settingsService.setOperatorDashboardLayout(this.getSummaryCardOrder(), this.tableColumnVisibility, this.summaryCardVisibility, this.tableColumnOrder);
 
         if (!this.userService.getToken()) {
           this.summaryCardOrderSource = 'local';
@@ -704,6 +706,27 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
     return icons[label] || 'dashboard';
   }
 
+  layouts!: TableLayoutSession;
+
+  createLayout(): void {
+    this.layouts.open({
+      summaryCardOrder: this.cleanSummaryCardOrder(this.getSummaryCardOrder()),
+      summaryCardVisibility: this.cleanSummaryCardVisibility(this.summaryCardVisibility),
+      tableColumnOrder: this.cleanTableColumnOrder(this.tableColumnOrder),
+      tableColumnVisibility: this.cleanTableColumnVisibility(this.tableColumnVisibility)
+    });
+  }
+
+  private applyNamedLayout(layout: TableDashboardLayout): void {
+    this.summaryCardOrder = this.cleanSummaryCardOrder(layout.summaryCardOrder);
+    this.summaryCardVisibility = this.cleanSummaryCardVisibility(layout.summaryCardVisibility);
+    this.tableColumnOrder = this.cleanTableColumnOrder(layout.tableColumnOrder);
+    this.tableColumnVisibility = this.cleanTableColumnVisibility(layout.tableColumnVisibility);
+    this.summaryCardOrderSource = 'server';
+    this.summaryCardVisibilitySource = 'server';
+    this.syncSummaryCardsFromAll();
+  }
+
   private subscribeToLayoutEditing(): void {
     this.layoutEditService.bindSession({
       id: this.layoutContextId,
@@ -711,6 +734,7 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
       isEditing: () => this.layoutEditing,
       setEditing: editing => this.layoutEditing = editing,
       onEnter: () => {
+        this.layouts.begin();
         this.captureLayoutSnapshot();
       },
       onExit: () => this.layoutSnapshot = null,
@@ -737,6 +761,7 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
 
     return this.settingsService.saveOperatorDashboardLayout(this.summaryCardOrder, this.tableColumnVisibility, this.summaryCardVisibility, this.tableColumnOrder).pipe(
       tap(() => {
+        this.layouts.workingLayoutSaved();
         localStorage.removeItem(this.summaryCardOrderKey);
         localStorage.removeItem(this.summaryCardVisibilityKey);
         this.summaryCardOrderSource = 'server';
@@ -772,7 +797,6 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
     this.summaryCardOrderSource = snapshot.summaryCardOrderSource;
     this.summaryCardVisibilitySource = snapshot.summaryCardVisibilitySource;
     this.syncSummaryCardsFromAll();
-    this.settingsService.setOperatorDashboardLayout(this.summaryCardOrder, this.tableColumnVisibility, this.summaryCardVisibility, this.tableColumnOrder);
     this.summaryCardOrderSource = snapshot.summaryCardOrderSource;
     this.summaryCardVisibilitySource = snapshot.summaryCardVisibilitySource;
     this.restoreLocalLayoutStorage(snapshot);
@@ -795,8 +819,7 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
   }
 
   private subscribeToUserPreferences(): void {
-    this.settingsService.userPreferences$
-      .pipe(takeUntil(this.destroy$))
+    this.layouts.workingPreferences()
       .subscribe((preferences) => {
         if (!preferences) {
           this.resetLayoutToDefault();
