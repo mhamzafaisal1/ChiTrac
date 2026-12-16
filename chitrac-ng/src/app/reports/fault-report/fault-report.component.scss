@@ -57,6 +57,11 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  // Let the header's column minimums size all rows, including their backgrounds and dividers.
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-auto-rows: max-content;
+  align-content: start;
   border-radius: 4px;
   background: var(--surface-color, #fff);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
@@ -101,6 +106,7 @@
 
 .fault-group {
   display: block;
+  min-width: 0;
   border-bottom: 1px solid rgba(120, 130, 140, 0.35);
 }
 
@@ -183,6 +189,7 @@
   th,
   td {
     padding: 0.7rem 1rem;
+    overflow-wrap: anywhere;
     border-bottom: 1px solid rgba(120, 130, 140, 0.25);
     text-align: left;
   }

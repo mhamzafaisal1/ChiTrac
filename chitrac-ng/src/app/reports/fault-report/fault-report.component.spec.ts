@@ -5,7 +5,7 @@ import { FaultReportComponent } from './fault-report.component';
 import { DailyDashboardService } from '../../services/daily-dashboard.service';
 import { ShiftService } from '../../services/shift.service';
 
-describe('Fault report labels', () => {
+describe('Fault report', () => {
   let fixture: any;
   let component: any;
   const fault = (machineName?: string, machineSerial?: number) => ({
@@ -32,6 +32,39 @@ describe('Fault report labels', () => {
   afterEach(async () => {
     await fixture.whenStable();
     fixture.destroy();
+  });
+
+  it('keeps the header, row background and divider across the scrolled duration column', () => {
+    show({ code: 11, name: 'Estop/Door', count: 1, faults: [fault('SPL1')] });
+    const table: HTMLElement = fixture.nativeElement.querySelector('.table-container');
+    table.style.width = '328px';
+    table.style.flex = 'none';
+    const row = table.querySelector<HTMLButtonElement>('.summary-row')!;
+    const width = table.scrollWidth;
+    for (const expanded of [false, true]) {
+      if (expanded) {
+        row.click();
+        fixture.detectChanges();
+      }
+      table.scrollLeft = table.scrollWidth;
+      expect(table.scrollLeft).toBeGreaterThan(0);
+      expect(table.scrollWidth).toBe(width);
+      for (const selector of ['.summary-header', '.fault-group', '.summary-row']) {
+        const element = table.querySelector<HTMLElement>(selector)!;
+        expect(element.offsetWidth).withContext(selector).toBe(table.scrollWidth);
+      }
+    }
+  });
+
+  it('wraps long machine names inside the expanded detail column', () => {
+    show({ code: 11, name: 'Jam', count: 1, faults: [fault('LongMachineIdentifier123456789')] });
+    const table: HTMLElement = fixture.nativeElement.querySelector('.table-container');
+    table.style.width = '328px';
+    table.querySelector<HTMLButtonElement>('.summary-row')!.click();
+    fixture.detectChanges();
+    const machine = table.querySelector<HTMLElement>('.detail-table td:nth-child(2)')!;
+    expect(machine.clientWidth).toBeGreaterThan(0);
+    expect(machine.scrollWidth).toBeLessThanOrEqual(machine.clientWidth + 1);
   });
 
   it('identifies the code and single-occurrence machine', () => {
