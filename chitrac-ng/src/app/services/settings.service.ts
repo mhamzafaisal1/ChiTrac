@@ -9,6 +9,7 @@ import { TimeFormat, formatDisplayTime } from '../utils/time-format';
 import { ReportLayoutId } from '../reports/report-columns';
 
 export interface AppSettings {
+  mobileDashboardLayouts?: Partial<LayoutByDashboard>;
   dailyDashboardLayouts?: Record<string, Omit<NamedLayout<DailyDashboardLayout>, 'scope'>>;
   machineDashboardLayouts?: Record<string, Omit<NamedLayout<TableDashboardLayout>, 'scope'>>;
   operatorDashboardLayouts?: Record<string, Omit<NamedLayout<TableDashboardLayout>, 'scope'>>;
@@ -66,6 +67,8 @@ export type DailyDashboardGridLayout = '3x2' | '2x2';
 export type MachinePphDisplayMode = 'perMachine' | 'perStation';
 
 export interface UserPreferences {
+  defaultMobileDashboardLayouts?: Partial<Record<Dashboard, LayoutReference | null>>;
+  systemMobileLayouts?: Partial<LayoutByDashboard>;
   dailyDashboardLayouts?: Record<string, Omit<NamedLayout<DailyDashboardLayout>, 'scope'>>;
   machineDashboardLayouts?: Record<string, Omit<NamedLayout<TableDashboardLayout>, 'scope'>>;
   operatorDashboardLayouts?: Record<string, Omit<NamedLayout<TableDashboardLayout>, 'scope'>>;
@@ -89,6 +92,7 @@ export interface UserPreferences {
 
 export interface PromoteDashboardLayoutsResponse {
   preferences: AppSettings;
+  promotedMobileLayouts?: Dashboard[];
   promotedLayouts: Array<keyof DashboardLayoutPreferences>;
 }
 
@@ -221,6 +225,7 @@ export class SettingsService {
         if (current) {
           this.settingsSubject.next({
             ...current,
+            mobileDashboardLayouts: response.preferences.mobileDashboardLayouts,
             dashboardLayouts: response.preferences.dashboardLayouts
           });
           this.publishEffectiveUserPreferences();
@@ -385,12 +390,12 @@ export class SettingsService {
       .pipe(takeUntil(this.layoutRequestsCancelled));
   }
 
-  createLayout<D extends Dashboard>(dashboard: D, scope: LayoutScope, name: string, layout: LayoutByDashboard[D], setAsDefault = false) {
-    return this.postLayout(dashboard, scope, { name, layout, setAsDefault });
+  createLayout<D extends Dashboard>(dashboard: D, scope: LayoutScope, name: string, layout: LayoutByDashboard[D], setAsDefault = false, mobileDefault?: 'set') {
+    return this.postLayout(dashboard, scope, { name, layout, setAsDefault, ...(mobileDefault && { mobileDefault }) });
   }
 
-  loadLayout<D extends Dashboard>(dashboard: D, reference: LayoutReference, setAsDefault = false, clearDefault = false) {
-    return this.postLayout(dashboard, 'load', { ...reference, setAsDefault, ...(clearDefault ? { clearDefault } : {}) });
+  loadLayout<D extends Dashboard>(dashboard: D, reference: LayoutReference, setAsDefault = false, clearDefault = false, mobileDefault?: 'set' | 'clear') {
+    return this.postLayout(dashboard, 'load', { ...reference, setAsDefault, ...(mobileDefault && { mobileDefault }), ...(clearDefault ? { clearDefault } : {}) });
   }
 
   private postLayout<D extends Dashboard>(dashboard: D, action: LayoutScope | 'load', body: object) {
@@ -439,13 +444,16 @@ export class SettingsService {
     const userLayouts = this.rawUserPreferences?.dashboardLayouts;
     const dashboardLayouts = this.mergeDashboardLayouts(systemLayouts, userLayouts);
 
-    if (!this.rawUserPreferences && !dashboardLayouts) {
+    const mobile = this.settingsSubject.value?.mobileDashboardLayouts;
+    const hasMobile = mobile && Object.keys(mobile).length > 0;
+    if (!this.rawUserPreferences && !dashboardLayouts && !hasMobile) {
       this.userPreferencesSubject.next(null);
       return;
     }
 
     this.userPreferencesSubject.next({
       ...(this.rawUserPreferences || {}),
+      ...(hasMobile ? { systemMobileLayouts: mobile } : {}),
       ...(dashboardLayouts ? { dashboardLayouts } : {})
     });
   }

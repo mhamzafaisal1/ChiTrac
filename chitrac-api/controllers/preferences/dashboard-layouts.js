@@ -3,6 +3,7 @@ const { normalizeName, validateReference, problem } = require('../../utils/produ
 function createLayoutStore({ db, config, systemPreferences }, { dashboard, sanitize, legacyPath, validate }) {
   const library = dashboard + 'DashboardLayouts';
   const defaultField = 'default' + dashboard[0].toUpperCase() + dashboard.slice(1) + 'DashboardLayout';
+  const mobileField = 'defaultMobileDashboardLayouts.' + dashboard;
   const users = db.collection(config.userPreferencesCollectionName || 'preferences-user');
   const systems = systemPreferences.getCollection(db, config);
 
@@ -17,34 +18,45 @@ function createLayoutStore({ db, config, systemPreferences }, { dashboard, sanit
     }
   }
 
-  function defaultAction(input, allowClear = false) {
+  function defaultActions(input, allowClear = false) {
     if (input?.clearDefault !== undefined && (!allowClear || input.clearDefault !== true || input.setAsDefault !== false)) {
       throw problem(400, 'Clear the default only when loading without setting a default.');
     }
-    if (input?.setAsDefault === undefined) return legacyPath ? 'legacy' : 'keep';
-    if (typeof input.setAsDefault !== 'boolean') throw problem(400, 'setAsDefault must be a boolean.');
-    return input.setAsDefault ? 'set' : input.clearDefault ? 'clear' : 'keep';
+    const mobile = input?.mobileDefault;
+    if (mobile !== undefined && mobile !== 'set' && !(allowClear && mobile === 'clear')) {
+      throw problem(400, 'Invalid mobile default action.');
+    }
+    const changes = {};
+    if (mobile) changes[mobileField] = mobile;
+    if (input?.setAsDefault === undefined) {
+      if (!mobile && legacyPath) changes[defaultField] = 'legacy';
+    } else if (typeof input.setAsDefault !== 'boolean') {
+      throw problem(400, 'setAsDefault must be a boolean.');
+    } else if (input.setAsDefault || input.clearDefault) {
+      changes[defaultField] = input.setAsDefault ? 'set' : 'clear';
+    }
+    return changes;
   }
 
-  function defaultUpdates(action, reference, layout) {
-    // Older clients also expect the named layout in the working copy.
-    return {
-      ...(action === 'legacy' ? { [legacyPath]: layout } : {}),
-      [defaultField]: action === 'clear' ? null : reference,
-      'timestamps.update': new Date()
-    };
+  function defaultUpdates(changes, reference, layout) {
+    const updates = { 'timestamps.update': new Date() };
+    for (const [field, action] of Object.entries(changes)) {
+      updates[field] = action === 'clear' ? null : reference;
+      if (action === 'legacy') updates[legacyPath] = layout;
+    }
+    return updates;
   }
 
-  async function activate(userId, reference, entry, layout, action) {
-    if (action !== 'keep') {
+  async function activate(userId, reference, entry, layout, changes) {
+    if (Object.keys(changes).length) {
       const filter = { userId };
-      if (action === 'clear') {
-        filter[defaultField + '.scope'] = reference.scope;
-        filter[defaultField + '.id'] = reference.id;
-      } else {
-        await ensureUser(userId);
+      for (const [field, action] of Object.entries(changes)) {
+        if (action !== 'clear') continue;
+        filter[field + '.scope'] = reference.scope;
+        filter[field + '.id'] = reference.id;
       }
-      const result = await users.updateOne(filter, { $set: defaultUpdates(action, reference, layout) });
+      if (!Object.values(changes).includes('clear')) await ensureUser(userId);
+      const result = await users.updateOne(filter, { $set: defaultUpdates(changes, reference, layout) });
       if (!result.matchedCount) throw problem(409, 'Your default layout changed. Reopen Load Layout and try again.');
     }
     return { layout: { ...entry, layout, scope: reference.scope }, preferences: await users.findOne({ userId }) || { userId } };
@@ -62,11 +74,12 @@ function createLayoutStore({ db, config, systemPreferences }, { dashboard, sanit
       return {
         layouts: [...entries(system?.[library], 'system'), ...entries(user?.[library], 'user')]
           .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }) || a.scope.localeCompare(b.scope)),
-        defaultLayout: user?.[defaultField] || null
+        defaultLayout: user?.[defaultField] || null,
+        defaultMobileLayout: user?.defaultMobileDashboardLayouts?.[dashboard] || null
       };
     },
     async load(userId, reference) {
-      const action = defaultAction(reference, true);
+      const actions = defaultActions(reference, true);
       try { reference = validateReference(reference); }
       catch { throw problem(400, 'Select a valid dashboard layout.'); }
       const owner = reference.scope === 'system'
@@ -74,10 +87,10 @@ function createLayoutStore({ db, config, systemPreferences }, { dashboard, sanit
         : await users.findOne({ userId });
       const entry = owner?.[library]?.[reference.id];
       if (!entry) throw problem(404, 'This dashboard layout is no longer available. Refresh the list and choose another layout.');
-      return activate(userId, reference, entry, sanitize(entry.layout), action);
+      return activate(userId, reference, entry, sanitize(entry.layout), actions);
     },
     async create(userId, scope, input) {
-      const action = defaultAction(input);
+      const actions = defaultActions(input);
       if (!['user', 'system'].includes(scope)) throw problem(400, 'Choose User or System.');
       const { id, name } = normalizeName(input?.name);
       const layout = sanitize(input?.layout);
@@ -89,14 +102,14 @@ function createLayoutStore({ db, config, systemPreferences }, { dashboard, sanit
       const collection = scope === 'system' ? systems : users;
       const identity = scope === 'system' ? { _id: systemPreferences.SINGLETON_ID } : { userId };
       const updates = { [path]: entry, 'timestamps.update': new Date() };
-      if (scope === 'user' && action !== 'keep') Object.assign(updates, defaultUpdates(action, reference, layout));
+      if (scope === 'user') Object.assign(updates, defaultUpdates(actions, reference, layout));
       // A conditional update also prevents simultaneous creates from replacing a saved definition.
       const result = await collection.updateOne({ ...identity, [path]: { $exists: false } }, { $set: updates });
       if (!result.matchedCount) throw problem(409, 'A layout with this name already exists in ' +
         (scope === 'system' ? 'System layouts.' : 'your User layouts.') + ' Choose another name.');
       if (scope === 'user') return { layout: { ...entry, scope }, preferences: await users.findOne({ userId }) };
       try {
-        return await activate(userId, reference, entry, layout, action);
+        return await activate(userId, reference, entry, layout, actions);
       } catch (error) {
         throw Object.assign(problem(503, 'The System layout was created. Retry to finish loading it.'), {
           createdLayoutRef: reference

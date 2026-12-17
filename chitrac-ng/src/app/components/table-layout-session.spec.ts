@@ -53,6 +53,41 @@ for (const dashboard of ['machine', 'operator'] as const) {
       http.expectOne('/api/preferences/user').flush(preferences);
     }
 
+    it('resolves phone defaults before regular defaults and ignores them on tablets', () => {
+      const screen = { width: 844, height: 390 };
+      spyOnProperty(window, 'screen').and.returnValue(screen as Screen);
+      const mobileRef = { scope: 'user', id: 'line' };
+      const personal = { ...layout, summaryCardOrder: ['Running'] };
+      const shared = { ...layout, summaryCardOrder: ['Total Count'] };
+      const library = { layouts: [entry, { ...mobileRef, layout: personal }] };
+      const system = (mobileDashboardLayouts: object) => {
+        settings.loadSettings().subscribe();
+        http.expectOne('/api/utilities/settings').flush({ mobileDashboardLayouts });
+      };
+      system({ [dashboard]: shared });
+      expect(apply).toHaveBeenCalledWith(shared);
+      refresh();
+      http.expectNone(base);
+      expect(apply.calls.mostRecent().args[0]).toEqual(shared);
+      settings.loadUserPreferences().subscribe();
+      http.expectOne('/api/preferences/user').flush({
+        ...preferences, defaultMobileDashboardLayouts: { [dashboard]: mobileRef }
+      });
+      http.expectOne(base).flush(library);
+      expect(apply.calls.mostRecent().args[0]).toEqual(personal);
+      system({ [dashboard]: shared });
+      http.expectOne(base).flush({ layouts: [entry] });
+      expect(apply.calls.mostRecent().args[0]).toEqual(shared);
+      screen.height = 600;
+      system({ [dashboard]: shared });
+      http.expectOne(base).flush(library);
+      expect(apply.calls.mostRecent().args[0]).toEqual(layout);
+      screen.height = 390;
+      system({});
+      http.expectOne(base).flush({ layouts: [entry] });
+      expect(apply.calls.mostRecent().args[0]).toEqual(layout);
+    });
+
     it('restores the explicit default and ignores late responses during edits', () => {
       refresh();
       http.expectOne(base).flush({ layouts: [entry] });

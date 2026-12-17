@@ -261,6 +261,29 @@ describe('Daily dashboard layout state', () => {
     expect(dashboard.gridLayout).toBe('2x2');
   });
 
+  it('uses personal then system mobile defaults before normal Daily layouts', () => {
+    const screen = { width: 390, height: 844 };
+    spyOnProperty(window, 'screen').and.returnValue(screen as Screen);
+    const mobile = { scope: 'user', id: 'phone' };
+    const regular = { scope: 'system', id: 'desktop' };
+    const small = { gridLayout: '2x2', chartVisibility: visibility(4) };
+    const large = { gridLayout: '3x2', chartVisibility: visibility(6) };
+    settings.getLayouts = jasmine.createSpy().and.returnValue(of({ layouts: [
+      { ...mobile, layout: small }, { ...regular, layout: large }
+    ] }));
+    const defaults = { defaultDailyDashboardLayout: regular, defaultMobileDashboardLayouts: { daily: mobile } };
+    preferences.next({ ...defaults, systemMobileLayouts: { daily: large } });
+    expect(dashboard.gridLayout).toBe('2x2');
+    screen.width = 1024;
+    preferences.next({ ...defaults, systemMobileLayouts: { daily: small } });
+    expect(dashboard.gridLayout).toBe('3x2');
+    screen.width = 390;
+    preferences.next({ defaultDailyDashboardLayout: regular, systemMobileLayouts: { daily: small } });
+    expect(dashboard.gridLayout).toBe('2x2');
+    preferences.next({ defaultDailyDashboardLayout: regular });
+    expect(dashboard.gridLayout).toBe('3x2');
+  });
+
   it('ignores a delayed default lookup after a new layout has been selected', () => {
     const pending = new Subject<any>();
     settings.getLayouts = () => pending;

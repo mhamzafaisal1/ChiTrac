@@ -30,27 +30,35 @@ describe('Daily layout toggle integration', () => {
     const toggle = await creator.getHarness(MatSlideToggleHarness);
     expect(await toggle.isChecked()).toBeFalse();
     await (await creator.getHarness(MatInputHarness)).setValue('Line A');
+    const mobile = await creator.getHarness(MatSlideToggleHarness.with({ label: 'Set as my default mobile layout' }));
+    expect(await mobile.isChecked()).toBeFalse();
+    await mobile.check();
     await toggle.check();
     await (await creator.getHarness(MatButtonHarness.with({ text: 'Create Layout' }))).click();
     const request = http.expectOne('/api/preferences/daily-layouts/user');
-    expect(request.request.body).toEqual({ name: 'Line A', layout: entry().layout, setAsDefault: true });
+    expect(request.request.body).toEqual({ name: 'Line A', layout: entry().layout, setAsDefault: true, mobileDefault: 'set' });
     request.flush(activated);
     create.destroy();
 
+    spyOnProperty(window, 'screen').and.returnValue({ width: 1280, height: 800 } as Screen);
     const load = TestBed.createComponent(LoadDashboardLayoutDialogComponent);
     load.detectChanges();
     http.expectOne('/api/preferences/daily-layouts').flush({
-      defaultLayout: { scope: 'user', id: 'a' }, layouts: [entry(), entry('system')]
+      defaultLayout: { scope: 'user', id: 'a' }, defaultMobileLayout: { scope: 'system', id: 'a' }, layouts: [entry(), entry('system')]
     });
     const loader = TestbedHarnessEnvironment.loader(load);
     const selected = await loader.getHarness(MatSelectHarness);
     const makeDefault = await loader.getHarness(MatSlideToggleHarness);
+    const phone = await loader.getHarness(MatSlideToggleHarness.with({ label: 'Set as my default mobile layout' }));
+    expect(await phone.isChecked()).toBeFalse();
     expect(await selected.getValueText()).toContain('User (Default)');
     expect(await makeDefault.isChecked()).toBeTrue();
     await selected.clickOptions({ text: /System/ });
     expect(await makeDefault.isChecked()).toBeFalse();
+    expect(await phone.isChecked()).toBeTrue();
     await selected.clickOptions({ text: /User/ });
     expect(await makeDefault.isChecked()).toBeTrue();
+    expect(await phone.isChecked()).toBeFalse();
     await makeDefault.uncheck();
     await (await loader.getHarness(MatButtonHarness.with({ text: 'Load Layout' }))).click();
     const clear = http.expectOne('/api/preferences/daily-layouts/load');
@@ -80,14 +88,29 @@ describe('Named daily layout dialogs',()=>{
  it('loads both scopes with distinct keys and preselects the current named default',()=>{
   const component=load();expect(component.layouts.length).toBe(2);expect(component.key(component.layouts[0])).not.toBe(component.key(component.layouts[1]));
   expect(component.selectedKey).toBe('system:a');expect(component.setAsDefault).toBeTrue();
-  component.load();expect(settings.loadLayout).toHaveBeenCalledWith('daily',{scope:'system',id:'a'},true,false);expect(ref.close).toHaveBeenCalledWith(activated);
+  component.load();expect(settings.loadLayout).toHaveBeenCalledWith('daily',{scope:'system',id:'a'},true,false,undefined);expect(ref.close).toHaveBeenCalledWith(activated);
+ });
+ it('preselects the mobile reference on phones and clears only that default', () => {
+  spyOnProperty(window, 'screen').and.returnValue({ width: 390, height: 844 } as Screen);
+  const phone = { scope: 'user', id: 'a' };
+  settings.getLayouts.and.returnValue(of({
+    layouts: [entry('user'), entry('system')],
+    defaultLayout: { scope: 'system', id: 'a' }, defaultMobileLayout: phone
+  }));
+  const component = load();
+  expect(component.selectedKey).toBe('user:a');
+  expect(component.setAsMobileDefault).toBeTrue();
+  expect(component.setAsDefault).toBeFalse();
+  component.setAsMobileDefault = false;
+  component.load();
+  expect(settings.loadLayout).toHaveBeenCalledWith('daily', phone, false, false, 'clear');
  });
  it('resets the toggle when changing selection and leaves other defaults untouched',()=>{
   const component=load();
   component.selectLayout('user:a');
   expect(component.setAsDefault).toBeFalse();
   component.load();
-  expect(settings.loadLayout).toHaveBeenCalledWith('daily',{scope:'user',id:'a'},false,false);
+  expect(settings.loadLayout).toHaveBeenCalledWith('daily',{scope:'user',id:'a'},false,false,undefined);
  });
  it('only clears when the user unchecks the current default',()=>{
   const component=load();
@@ -95,7 +118,7 @@ describe('Named daily layout dialogs',()=>{
   fixture.detectChanges();
   expect(fixture.nativeElement.textContent).toContain('clear your default');
   component.load();
-  expect(settings.loadLayout).toHaveBeenCalledWith('daily',{scope:'system',id:'a'},false,true);
+  expect(settings.loadLayout).toHaveBeenCalledWith('daily',{scope:'system',id:'a'},false,true,undefined);
  });
  it('asks before discarding unsaved changes and cancellation preserves the current layout',()=>{
   data.hasUnsavedChanges=true;const component=load();component.load();expect(dialog.open).toHaveBeenCalled();expect(settings.loadLayout).not.toHaveBeenCalled();
@@ -123,10 +146,10 @@ describe('Named daily layout dialogs',()=>{
  });
  it('creates User layouts from the current chart order and returns successful activation',()=>{
   const component=create();expect(component.scope).toBe('user');component.name='My line';component.save();
-  expect(settings.createLayout).toHaveBeenCalledWith('daily','user','My line',data.layout,false);expect(ref.close).toHaveBeenCalledWith(activated);
+  expect(settings.createLayout).toHaveBeenCalledWith('daily','user','My line',data.layout,false,undefined);expect(ref.close).toHaveBeenCalledWith(activated);
  });
  it('supports System selection when permitted and blocks it when the current user lacks permission',()=>{
-  const component=create();component.name='Shared';component.scope='system';component.setAsDefault=true;component.save();expect(settings.createLayout).toHaveBeenCalledWith('daily','system','Shared',data.layout,true);
+  const component=create();component.name='Shared';component.scope='system';component.setAsDefault=true;component.save();expect(settings.createLayout).toHaveBeenCalledWith('daily','system','Shared',data.layout,true,undefined);
   settings.createLayout.calls.reset();data.systemAllowed=false;component.save();expect(settings.createLayout).not.toHaveBeenCalled();
  });
  it('rejects blank and oversized names without sending a request',()=>{
@@ -140,7 +163,7 @@ describe('Named daily layout dialogs',()=>{
  it('retries only default activation after a System layout was saved, avoiding a duplicate create',()=>{
   const createdLayoutRef={scope:'system',id:'a'};settings.createLayout.and.returnValue(throwError(()=>({error:{error:'Created but could not set default',createdLayoutRef}})));
   const component=create();component.name='Shared';component.scope='system';component.setAsDefault=true;component.save();expect(component.createdReference).toEqual(createdLayoutRef);
-  component.save();expect(settings.createLayout).toHaveBeenCalledTimes(1);expect(settings.loadLayout).toHaveBeenCalledWith('daily',createdLayoutRef,true);expect(ref.close).toHaveBeenCalledWith(activated);
+  component.save();expect(settings.createLayout).toHaveBeenCalledTimes(1);expect(settings.loadLayout).toHaveBeenCalledWith('daily',createdLayoutRef,true,false,undefined);expect(ref.close).toHaveBeenCalledWith(activated);
  });
  it('cancels a pending create when leaving the dialog',()=>{
   const pending=new Subject();settings.createLayout.and.returnValue(pending);const component=create();component.name='New';component.save();

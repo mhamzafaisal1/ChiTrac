@@ -2,7 +2,7 @@ const tableLayouts = require('../utils/tableDashboardLayouts');
 const librarySchemaFor = require('../utils/layoutLibrarySchema');
 const Ajv = require('ajv');
 const { librarySchema } = require('../utils/productionLayouts');
-const { librarySchema: dailyLibrarySchema } = require('../utils/dailyDashboardLayouts');
+const { librarySchema: dailyLibrarySchema, layoutSchema: dailyLayoutSchema } = require('../utils/dailyDashboardLayouts');
 const addFormats = require('ajv-formats');
 const ajv = new Ajv();
 addFormats(ajv);
@@ -196,6 +196,14 @@ const schema = {
     percentBreakpoints: buildPercentBreakpointSchema('Percentage threshold for'),
     oePercentBreakpoints: buildPercentBreakpointSchema('OE percentage threshold for'),
     dashboardLayouts: dashboardLayoutsSchema,
+    mobileDashboardLayouts: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        daily: dailyLayoutSchema,
+        machine: tableLayouts.machine.schema,
+        operator: tableLayouts.operator.schema
+      }
+    },
     productionScreenLayouts: librarySchema,
     dailyDashboardLayouts: dailyLibrarySchema,
     machineDashboardLayouts: librarySchemaFor(tableLayouts.machine.schema),
@@ -270,6 +278,7 @@ function buildDefaultPreferences(config = {}) {
     percentBreakpoints: config.percentBreakpoints || { ...DEFAULT_PERCENT_BREAKPOINTS },
     oePercentBreakpoints: config.oePercentBreakpoints || { ...DEFAULT_OE_PERCENT_BREAKPOINTS },
     dashboardLayouts: {},
+    mobileDashboardLayouts: {},
     productionScreenLayouts: {},
     dailyDashboardLayouts: {},
     machineDashboardLayouts: {},
@@ -396,6 +405,7 @@ function normalizePreferences(input = {}, existing = {}, config = {}, options = 
     percentBreakpoints,
     oePercentBreakpoints,
     dashboardLayouts: normalizeDashboardLayouts(dashboardLayouts),
+    mobileDashboardLayouts: input.mobileDashboardLayouts ?? existing.mobileDashboardLayouts ?? {},
     productionScreenLayouts: existing.productionScreenLayouts || {},
     dailyDashboardLayouts: existing.dailyDashboardLayouts || {},
     machineDashboardLayouts: existing.machineDashboardLayouts || {},

@@ -27,6 +27,7 @@ export interface NamedLayout<T> extends LayoutReference {
 export interface LayoutLibrary<T> {
   layouts: NamedLayout<T>[];
   defaultLayout: LayoutReference | null;
+  defaultMobileLayout?: LayoutReference | null;
 }
 export interface LayoutActivation<T> {
   layout: NamedLayout<T>;

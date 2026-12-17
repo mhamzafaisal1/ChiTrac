@@ -1,3 +1,4 @@
+import { dashboardDefault } from '../services/dashboard-default';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { A11yModule } from '@angular/cdk/a11y';
 import { CommonModule } from '@angular/common';
@@ -6,7 +7,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import { BehaviorSubject, catchError, EMPTY, finalize, Observable, of, Subject, switchMap, tap } from 'rxjs';
+import { BehaviorSubject, EMPTY, finalize, Observable, of, Subject, switchMap, tap } from 'rxjs';
 import { ModalWrapperComponent } from '../components/modal-wrapper-component/modal-wrapper-component.component';
 import { DAILY_CHART_COMPONENTS, DailyChartDetailComponent, DailyChartDetailState } from '../components/daily-chart-detail/daily-chart-detail.component';
 import { map, pairwise, distinctUntilChanged, takeUntil } from 'rxjs/operators';
@@ -358,13 +359,8 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
           // Edits and temporary selections belong to this dashboard instance only.
           if (this.layoutEditing || this.layoutChosenThisVisit) return EMPTY;
           const working = preferences?.dashboardLayouts?.experimentalDailyDashboard;
-          const reference = preferences?.defaultDailyDashboardLayout;
-          if (!reference || !this.canSaveNamedLayout) return of(working);
-          return this.settingsService.getLayouts('daily').pipe(
-            map(library => library.layouts.find(entry =>
-              entry.scope === reference.scope && entry.id === reference.id
-            )?.layout ?? working),
-            catchError(() => of(working))
+          return dashboardDefault('daily', preferences, this.settingsService, this.canSaveNamedLayout).pipe(
+            map(layout => layout ?? working)
           );
         }),
         takeUntil(this.destroy$)

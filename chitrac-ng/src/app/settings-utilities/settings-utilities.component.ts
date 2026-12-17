@@ -221,7 +221,7 @@ export class SettingsUtilitiesComponent implements OnInit, OnDestroy {
   saveCurrentUserLayoutsAsDefaults(): void {
     const confirmed = confirm(
       'Save your Machine, Operator, and Daily dashboard layouts as the system defaults? ' +
-      'Only layouts you have saved will be updated. Existing personal layouts will continue to override these defaults.'
+      'This includes your mobile defaults. On phones, system mobile defaults take priority over regular layouts.'
     );
     if (!confirmed) return;
 
@@ -234,7 +234,10 @@ export class SettingsUtilitiesComponent implements OnInit, OnDestroy {
           operatorDashboard: 'Operator',
           experimentalDailyDashboard: 'Daily'
         };
-        const promoted = response.promotedLayouts.map(name => labels[name] || name).join(', ');
+        const promoted = [
+          ...response.promotedLayouts.map(name => labels[name] || name),
+          ...(response.promotedMobileLayouts ?? []).map(name => name + ' (mobile)')
+        ].join(', ');
         this.snackBar.open(`System layout defaults saved: ${promoted}.`, 'Close', {
           duration: 7000,
           panelClass: ['success-snackbar']

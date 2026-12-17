@@ -2743,6 +2743,7 @@ function constructor(server) {
         machinePphDisplayMode: config.machinePphDisplayMode || 'perMachine',
         percentBreakpoints: config.percentBreakpoints ? { ...config.percentBreakpoints } : undefined,
         oePercentBreakpoints: config.oePercentBreakpoints ? { ...config.oePercentBreakpoints } : undefined,
+        mobileDashboardLayouts: config.systemPreferences?.mobileDashboardLayouts || {},
         dashboardLayouts: config.systemPreferences?.dashboardLayouts
           ? JSON.parse(JSON.stringify(config.systemPreferences.dashboardLayouts))
           : {}

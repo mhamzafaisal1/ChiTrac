@@ -1,5 +1,6 @@
+import { dashboardDefault } from '../services/dashboard-default';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { EMPTY, Observable, catchError, of, switchMap, takeUntil } from 'rxjs';
+import { EMPTY, Observable, of, switchMap, takeUntil } from 'rxjs';
 import { UserService } from '../user.service';
 import { LayoutActivation, TableDashboardLayout } from '../services/dashboard-layout.models';
 import { LayoutEditService } from '../services/layout-edit.service';
@@ -54,18 +55,13 @@ export class TableLayoutSession {
           if (this.isEditing()) this.edit.setEditing(false);
         }
         if (this.isEditing() || this.chosenThisVisit) return EMPTY;
-        const reference = this.dashboard === 'machine'
-          ? preferences?.defaultMachineDashboardLayout : preferences?.defaultOperatorDashboardLayout;
-        if (!reference || !this.allowed) return of(preferences);
-        return this.settings.getLayouts(this.dashboard).pipe(
-          switchMap(library => {
+        return dashboardDefault(this.dashboard, preferences, this.settings, this.allowed).pipe(
+          switchMap(layout => {
             if (this.isEditing() || this.chosenThisVisit) return EMPTY;
-            const saved = library.layouts.find(item => item.scope === reference.scope && item.id === reference.id);
-            if (!saved) return of(preferences);
-            this.apply(saved.layout);
+            if (!layout) return of(preferences);
+            this.apply(layout);
             return EMPTY;
-          }),
-          catchError(() => this.isEditing() || this.chosenThisVisit ? EMPTY : of(preferences))
+          })
         );
       }),
       takeUntil(this.destroyed)

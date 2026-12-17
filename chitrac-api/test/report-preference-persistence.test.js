@@ -38,7 +38,11 @@ function harness(machines = [
     require(name) {
       if (name === 'express') return { Router: () => router };
       if (name === '../../modules/config') return { jwtSecret: 'test-secret', enableApiTokenCheck: true };
-      if (name === '../../modules/systemPreferences') return { getCollection: () => collection };
+      if (name === '../../modules/permissions') return { findPermittedUser: async () => ({ active: true }) };
+      if (name === '../../modules/systemPreferences') return {
+        getCollection: () => collection, ensureSystemPreferences: async () => users.get(undefined) || {},
+        applySystemPreferences() {}
+      };
       return localRequire(name);
     },
   });
@@ -46,7 +50,7 @@ function harness(machines = [
   context.module.exports({ db: { collection: () => collection }, logger: {} });
   return {
     users,
-    async request(verb, userId, body = {}) {
+    async request(verb, userId, body = {}, path = '/user') {
       let status = 200;
       let payload;
       const req = { body, headers: userId
@@ -61,7 +65,7 @@ function harness(machines = [
         if (error) { status = error.status || 500; payload = { error: error.message }; }
         else proceed = true;
       };
-      for (const handler of routes.get(`${verb} /user`)) {
+      for (const handler of routes.get(`${verb} ${path}`)) {
         if (!proceed || payload !== undefined) break;
         proceed = false;
         await handler(req, res, next);
@@ -182,4 +186,20 @@ test('ordinary production layout saves clear a named default reference and prese
  h.users.get('alice').defaultProductionScreenLayout={scope:'user',id};
  const saved=await h.request('put','alice',{dashboardLayouts:{experimentalSpf:{stationOrder:['80000:4','80000:1','80000:2'],stationVisibility:{}}}});
  assert.equal(saved.status,200);assert.equal(saved.payload.defaultProductionScreenLayout,null);assert.equal(saved.payload.productionScreenLayouts[id].stationIds[0],'80000:1');
+});
+
+
+test('Utilities promotes a personal mobile layout snapshot without publishing personal metadata', async () => {
+  const h = harness();
+  const layout = { summaryCardOrder: ['Total Count'], summaryCardVisibility: {},
+    tableColumnOrder: ['Status'], tableColumnVisibility: {} };
+  const alice = h.users.get('alice');
+  alice.machineDashboardLayouts = { a: { name: 'Private', layout } };
+  alice.defaultMobileDashboardLayouts = { machine: { scope: 'user', id: 'a' } };
+  const result = await h.request('post', 'alice', {}, '/system/dashboard-layouts/from-current-user');
+  assert.equal(result.status, 200, JSON.stringify(result.payload));
+  assert.deepEqual([...result.payload.promotedMobileLayouts], ['machine']);
+  assert.deepEqual(structuredClone(result.payload.preferences.mobileDashboardLayouts), { machine: layout });
+  assert.equal(result.payload.preferences.machineDashboardLayouts, undefined);
+  assert.deepEqual(Object.keys(result.payload.preferences.dashboardLayouts), []);
 });

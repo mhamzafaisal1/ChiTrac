@@ -1,3 +1,4 @@
+import { isDashboardPhone } from '../services/dashboard-default';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, Inject, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -46,15 +47,17 @@ export class ReplaceDashboardLayoutDialogComponent {}
     <mat-form-field appearance="outline" *ngIf="layouts.length">
       <mat-label>{{ title }} layout</mat-label>
       <mat-select [ngModel]="selectedKey" (ngModelChange)="selectLayout($event)" [disabled]="saving || loading" aria-label="{{ title }} layout">
-        <mat-option *ngFor="let layout of layouts" [value]="key(layout)">{{ layout.name }} — {{ layout.scope === 'system' ? 'System' : 'User' }}{{ key(layout) === defaultKey ? ' (Default)' : '' }}</mat-option>
+        <mat-option *ngFor="let layout of layouts" [value]="key(layout)">{{ layout.name }} — {{ layout.scope === 'system' ? 'System' : 'User' }}{{ key(layout) === defaultKey ? ' (Default)' : '' }}{{ key(layout) === mobileKey ? ' (Mobile default)' : '' }}</mat-option>
       </mat-select>
     </mat-form-field>
     <ng-container *ngIf="layouts.length">
       <p *ngIf="currentDefault">Current default: {{ currentDefault.name }} ({{ currentDefault.scope === 'system' ? 'System' : 'User' }})</p>
       <mat-slide-toggle [(ngModel)]="setAsDefault" [disabled]="saving || loading || !selectedKey">Set as my default layout</mat-slide-toggle>
-      <p *ngIf="selectedKey">{{ setAsDefault ? 'Use this layout whenever you open the ' + title + ' Dashboard.'
-        : selectedKey === defaultKey ? 'Loading will clear your default. Your saved working layout will open next time.'
-        : 'Load for this visit only. Your default will stay the same.' }}</p>
+      <p *ngIf="selectedKey && selectedKey === defaultKey && !setAsDefault">Loading will clear your default layout.</p>
+      <p *ngIf="currentMobile">Current mobile default: {{ currentMobile.name }} ({{ currentMobile.scope === 'system' ? 'System' : 'User' }})</p>
+      <mat-slide-toggle [(ngModel)]="setAsMobileDefault" [disabled]="saving || loading || !selectedKey">Set as my default mobile layout</mat-slide-toggle>
+      <p *ngIf="selectedKey && selectedKey === mobileKey && !setAsMobileDefault">Loading will clear your mobile default.</p>
+      <p>Phones use your mobile default first, then the system mobile default, then the regular layout.</p>
     </ng-container>
     <p *ngIf="error" role="alert" class="error">{{ error }}</p>
     <div class="status" *ngIf="saving" role="status"><mat-spinner diameter="24" aria-label="Loading layout"></mat-spinner>Loading layout…</div>
@@ -69,9 +72,13 @@ export class LoadDashboardLayoutDialogComponent implements OnInit, OnDestroy {
   layouts: NamedLayout<LayoutByDashboard[Dashboard]>[]=[];
   currentDefault?: NamedLayout<LayoutByDashboard[Dashboard]>;
   setAsDefault = false;
+  setAsMobileDefault = false;
+  currentMobile?: NamedLayout<LayoutByDashboard[Dashboard]>;
+  get mobileKey(): string { return this.currentMobile ? this.key(this.currentMobile) : ''; }
   get defaultKey(): string { return this.currentDefault ? this.key(this.currentDefault) : ''; }
   selectLayout(key: string): void {
     this.selectedKey = key;
+    this.setAsMobileDefault = !!key && key === this.mobileKey;
     this.setAsDefault = !!key && key === this.defaultKey;
   }
   selectedKey=''; loading=false; saving=false; listError=''; error='';
@@ -91,7 +98,9 @@ export class LoadDashboardLayoutDialogComponent implements OnInit, OnDestroy {
         this.layouts=library.layouts;
         const reference = library.defaultLayout;
         this.currentDefault = reference ? this.layouts.find(layout => this.key(layout) === this.key(reference)) : undefined;
-        this.selectLayout(this.defaultKey);
+        const mobile = library.defaultMobileLayout;
+        this.currentMobile = mobile ? this.layouts.find(layout => this.key(layout) === this.key(mobile)) : undefined;
+        this.selectLayout(isDashboardPhone() && this.mobileKey ? this.mobileKey : this.defaultKey);
       },error:error=>this.listError=errorMessage(error,'Could not load layouts. Please try again.'),
     });
   }
@@ -111,7 +120,8 @@ export class LoadDashboardLayoutDialogComponent implements OnInit, OnDestroy {
   private activate(layout:LayoutReference):void{
     this.saving=true;this.error='';this.ref.disableClose=true;
     const clearDefault = !this.setAsDefault && this.key(layout) === this.defaultKey;
-    this.settings.loadLayout(this.dashboard, {scope:layout.scope,id:layout.id}, this.setAsDefault, clearDefault).pipe(takeUntilDestroyed(this.destroyRef),finalize(()=>{this.saving=false;this.ref.disableClose=false;})).subscribe({
+    const mobile = this.setAsMobileDefault ? 'set' : this.key(layout) === this.mobileKey ? 'clear' : undefined;
+    this.settings.loadLayout(this.dashboard, {scope:layout.scope,id:layout.id}, this.setAsDefault, clearDefault, mobile).pipe(takeUntilDestroyed(this.destroyRef),finalize(()=>{this.saving=false;this.ref.disableClose=false;})).subscribe({
       next:result=>this.ref.close(result),error:error=>this.error=errorMessage(error,'Could not load this layout. Your current layout is unchanged. Please try again.'),
     });
   }
@@ -133,7 +143,8 @@ export class LoadDashboardLayoutDialogComponent implements OnInit, OnDestroy {
       </mat-button-toggle-group>
       <p>{{ scope === 'system' ? 'Available to everyone. Only your own default can change.' : 'Available only to your user account.' }}</p>
       <mat-slide-toggle name="setAsDefault" [(ngModel)]="setAsDefault" [disabled]="saving || !!createdReference">Set as my default layout</mat-slide-toggle>
-      <p>{{ setAsDefault ? 'Use this layout whenever you open the ' + title + ' Dashboard.' : dashboard !== 'daily' ? 'Save column and infobox selections and order without changing your default.' : 'Save the current charts, order and grid size without changing your default.' }}</p>
+      <mat-slide-toggle name="setAsMobileDefault" [(ngModel)]="setAsMobileDefault" [disabled]="saving || !!createdReference">Set as my default mobile layout</mat-slide-toggle>
+      <p>Phones use your mobile default first, then the system mobile default, then the regular layout.</p>
       <p *ngIf="error" role="alert" class="error">{{ error }}</p>
       <div class="status" *ngIf="saving" role="status"><mat-spinner diameter="24" aria-label="Saving layout"></mat-spinner>Saving layout…</div>
     </mat-dialog-content>
@@ -146,6 +157,7 @@ export class CreateDashboardLayoutDialogComponent {
   get title(): string { return this.dashboard[0].toUpperCase() + this.dashboard.slice(1); }
 
   setAsDefault = false;
+  setAsMobileDefault = false;
   name='';scope:LayoutScope='user';saving=false;error='';createdReference?:LayoutReference;
   private readonly destroyRef=inject(DestroyRef);
   constructor(private settings:SettingsService,public ref:MatDialogRef<CreateDashboardLayoutDialogComponent>,
@@ -153,8 +165,9 @@ export class CreateDashboardLayoutDialogComponent {
   save():void{
     if(this.saving || (!this.createdReference && (!this.name.trim() || this.name.length>80 || (this.scope==='system' && !this.data.systemAllowed))))return;
     this.saving=true;this.error='';this.ref.disableClose=true;
-    const request=this.createdReference ? this.settings.loadLayout(this.dashboard, this.createdReference, this.setAsDefault)
-      : this.settings.createLayout(this.dashboard, this.scope,this.name,this.data.layout,this.setAsDefault);
+    const mobile = this.setAsMobileDefault ? 'set' : undefined;
+    const request=this.createdReference ? this.settings.loadLayout(this.dashboard, this.createdReference, this.setAsDefault, false, mobile)
+      : this.settings.createLayout(this.dashboard, this.scope,this.name,this.data.layout,this.setAsDefault,mobile);
     request.pipe(takeUntilDestroyed(this.destroyRef),finalize(()=>{this.saving=false;this.ref.disableClose=false;})).subscribe({
       next:result=>this.ref.close(result),error:error=>{
         this.createdReference=error?.error?.createdLayoutRef || this.createdReference;

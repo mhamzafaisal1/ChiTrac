@@ -1,4 +1,5 @@
 const { registerLayoutRoutes } = require('./dashboard-layouts');
+const { sanitizeDailyLayout } = require('../../utils/dailyDashboardLayouts');
 const tableLayouts = require('../../utils/tableDashboardLayouts');
 const express = require('express');
 const { registerProductionLayoutRoutes } = require('./production-layouts');
@@ -562,14 +563,24 @@ function constructor(server) {
         dashboardLayouts: userPreferences?.dashboardLayouts
       }, userId).dashboardLayouts;
 
-      if (!dashboardLayouts || !Object.keys(dashboardLayouts).length) {
+      const existing = await systemPreferences.ensureSystemPreferences(db, config);
+      // Publish snapshots only. Personal layout names and references stay private.
+      const mobile = {};
+      const sanitizers = { daily: sanitizeDailyLayout, machine: tableLayouts.machine.sanitize, operator: tableLayouts.operator.sanitize };
+      for (const [key, sanitize] of Object.entries(sanitizers)) {
+        const ref = userPreferences?.defaultMobileDashboardLayouts?.[key];
+        if (!ref || !['user', 'system'].includes(ref.scope)) continue;
+        const owner = ref.scope === 'system' ? existing : userPreferences;
+        const entry = owner?.[key + 'DashboardLayouts']?.[ref.id];
+        if (entry?.layout) mobile[key] = sanitize(entry.layout);
+      }
+      if (!Object.keys(dashboardLayouts || {}).length && !Object.keys(mobile).length) {
         return res.status(400).json({ error: 'The current user has no saved dashboard layouts to promote' });
       }
 
-      const existing = await systemPreferences.ensureSystemPreferences(db, config);
-      const mergedLayouts = mergeDashboardLayouts(existing.dashboardLayouts, dashboardLayouts);
+      const mergedLayouts = mergeDashboardLayouts(existing.dashboardLayouts, dashboardLayouts || {});
       const preferences = systemPreferencesSchema.utils.normalizePreferences(
-        { dashboardLayouts: mergedLayouts },
+        { dashboardLayouts: mergedLayouts, mobileDashboardLayouts: { ...existing.mobileDashboardLayouts, ...mobile } },
         existing,
         config
       );
@@ -586,7 +597,8 @@ function constructor(server) {
       server.systemPreferences = saved;
       res.json({
         preferences: saved,
-        promotedLayouts: Object.keys(dashboardLayouts)
+        promotedLayouts: Object.keys(dashboardLayouts || {}),
+        promotedMobileLayouts: Object.keys(mobile)
       });
     } catch (error) {
       next(error);

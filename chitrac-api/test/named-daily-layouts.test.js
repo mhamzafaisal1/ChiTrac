@@ -31,7 +31,7 @@ function harness() {
         }
         for (const [path, value] of Object.entries(filter)) {
           if (path !== key && value?.$exists !== undefined && (get(doc, path) !== undefined) !== value.$exists) return { matchedCount: 0 };
-          if (/^default\w+DashboardLayout\./.test(path) && get(doc, path) !== value) return { matchedCount: 0 };
+          if (/^default\w+DashboardLayouts?\./.test(path) && get(doc, path) !== value) return { matchedCount: 0 };
         }
         if (failActivation && key === 'userId' && update.$set?.defaultDailyDashboardLayout &&
             !Object.keys(update.$set).some(path => path.startsWith('dailyDashboardLayouts.'))) {
@@ -83,7 +83,7 @@ test('invalid default choices fail before creating a definition or changing pref
   for (const flags of [{ setAsDefault: 'false' }, { setAsDefault: null }, { clearDefault: true }]) {
     await assert.rejects(h.store.create('alice', 'system', { name: 'Bad', layout: layout(), ...flags }), e => e.status === 400);
   }
-  assert.deepEqual(await h.store.list('alice'), { layouts: [], defaultLayout: null });
+  assert.deepEqual(await h.store.list('alice'), { layouts: [], defaultLayout: null, defaultMobileLayout: null });
 });
 
 test('User layouts persist both grids, all chart ordering and hidden charts without changing other preferences', async () => {
@@ -246,6 +246,21 @@ for (const [dashboard, options] of Object.entries(tables)) {
     await assert.rejects(store.create('bob', 'system', { name: 'Line', layout: snapshot }), { status: 409 });
   });
 
+  test(dashboard + ' stores an independent mobile reference on create and load', async () => {
+    const h = harness();
+    const store = createLayoutStore(h.dependencies, options);
+    const saved = await store.create('alice', 'user', { name: 'Phone', layout: snapshot, mobileDefault: 'set', setAsDefault: false });
+    const ref = { scope: 'user', id: saved.layout.id };
+    assert.deepEqual((await store.list('alice')).defaultMobileLayout, ref);
+    assert.equal((await store.list('alice')).defaultLayout, null);
+    await store.load('alice', { ...ref, setAsDefault: true, mobileDefault: 'clear' });
+    assert.equal((await store.list('alice')).defaultMobileLayout, null);
+    assert.deepEqual((await store.list('alice')).defaultLayout, ref);
+    await store.load('alice', { ...ref, setAsDefault: false, clearDefault: true, mobileDefault: 'set' });
+    assert.deepEqual((await store.list('alice')).defaultMobileLayout, ref);
+    assert.equal((await store.list('alice')).defaultLayout, null);
+  });
+
   test(dashboard + ' excludes a damaged default while keeping other layouts available', async () => {
     const h = harness();
     const store = createLayoutStore(h.dependencies, options);
@@ -289,4 +304,27 @@ test('same layout name can be a separate default on all three dashboards', async
   for (const key of ['machineDashboardLayouts', 'operatorDashboardLayouts']) {
     assert.equal(Object.hasOwn(updates[0].$set, key), false);
   }
+});
+
+
+test('mobile and regular defaults change independently and stale clears are atomic', async () => {
+  const { store } = harness();
+  const saved = await store.create('alice', 'user', { name: 'Desk', layout: layout(), setAsDefault: true });
+  const desk = { scope: 'user', id: saved.layout.id };
+  const shared = await store.create('alice', 'system', { name: 'Phone', layout: layout('2x2'), mobileDefault: 'set' });
+  const phone = { scope: 'system', id: shared.layout.id };
+  const list = await store.list('alice');
+  assert.deepEqual(list.defaultLayout, desk);
+  assert.deepEqual(list.defaultMobileLayout, phone);
+  assert.equal((await store.list('bob')).defaultMobileLayout, null);
+  await store.load('alice', { ...desk, setAsDefault: false });
+  assert.deepEqual((await store.list('alice')).defaultMobileLayout, phone);
+  await store.load('alice', { ...desk, setAsDefault: true, mobileDefault: 'set' });
+  await assert.rejects(store.load('alice', { ...phone, setAsDefault: true, mobileDefault: 'clear' }), { status: 409 });
+  assert.deepEqual((await store.list('alice')).defaultLayout, desk);
+  await store.load('alice', { ...desk, setAsDefault: false, mobileDefault: 'clear' });
+  assert.equal((await store.list('alice')).defaultMobileLayout, null);
+  assert.deepEqual((await store.list('alice')).defaultLayout, desk);
+  await assert.rejects(store.load('alice', { ...desk, mobileDefault: true }), { status: 400 });
+  await assert.rejects(store.create('alice', 'user', { name: 'Invalid', layout: layout(), mobileDefault: 'clear' }), { status: 400 });
 });
