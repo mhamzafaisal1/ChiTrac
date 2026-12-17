@@ -1,6 +1,10 @@
 @use '../styles/navigation-grid';
 
-:host { color: var(--theme-color-text); }
+:host {
+  height: 100dvh;
+  overflow: auto;
+  color: var(--theme-color-text);
+}
 
 .setup-header {
   min-height: 60px;

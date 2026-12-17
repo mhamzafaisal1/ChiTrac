@@ -1,4 +1,4 @@
-import { Component, OnInit, output } from '@angular/core';
+import { Component, OnInit, output, viewChild } from '@angular/core';
 import { WizardProgressComponent } from '../components/wizard-progress/wizard-progress.component';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -51,6 +51,7 @@ export class SetupWizardComponent implements OnInit {
   protected busy = false;
   protected stepIndex = 0;
   protected editorOpen = false;
+  private readonly shiftSettings = viewChild(ShiftSettingsComponent);
 
   protected get step() { return this.steps[this.stepIndex]; }
   protected get isReview(): boolean { return this.stepIndex === this.steps.length; }
@@ -96,7 +97,12 @@ export class SetupWizardComponent implements OnInit {
   }
 
   protected goTo(index: number): void {
-    if (this.busy || this.editorOpen || this.options?.pending) return;
+    if (this.busy || this.options?.pending) return;
+    if (this.editorOpen) {
+      if (index >= this.stepIndex) return;
+      this.shiftSettings()?.cancelEditor();
+      if (this.editorOpen) return;
+    }
     this.error = '';
     this.stepIndex = index;
     requestAnimationFrame(() => document.getElementById('wizard-title')?.focus());

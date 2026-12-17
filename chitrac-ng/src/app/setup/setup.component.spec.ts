@@ -76,6 +76,71 @@ describe('SetupComponent', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   }));
 
+  function openWizard(configured: string[]) {
+    respondInOrder(() => reply(200, {
+      configured, roles: ['Root'], templates: {}, existing: {}, pending: false
+    }));
+    const { fixture } = create('setup');
+    const host: HTMLElement = fixture.nativeElement;
+    host.style.maxHeight = '400px';
+    const button = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!;
+    const click = (selector: string) => {
+      button(selector).click();
+      fixture.detectChanges();
+      tick(20);
+      fixture.detectChanges();
+    };
+    click('.home-tile');
+    return { host, button, click };
+  }
+
+  const back = '.step-navigation button:first-child';
+  const next = '.step-navigation button:last-child';
+
+  it('allows scrolling to the bottom of every setup step on short screens', fakeAsync(() => {
+    const { host, click } = openWizard(['machine', 'item', 'operator', 'shift', 'user']);
+    for (const step of ['Machines', 'Items', 'Operators', 'Shifts', 'Users', 'Review']) {
+      expect(host.querySelector('[aria-current="step"]')?.textContent).toContain(step);
+      host.scrollTop = host.scrollHeight;
+      expect(host.scrollTop).withContext(step).toBeGreaterThan(0);
+      expect(host.scrollTop + host.clientHeight).withContext(step).toBeCloseTo(host.scrollHeight, 0);
+      if (step !== 'Review') click(next);
+    }
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  }));
+
+  it('scrolls to the shift actions and protects unsaved changes when going Back', fakeAsync(() => {
+    const { host, button, click } = openWizard(['machine', 'item', 'operator']);
+    const add = '.shift-actions button:nth-child(2)';
+    for (let i = 0; i < 3; i++) click(next);
+    click(add);
+    expect(getComputedStyle(host).overflowY).toBe('auto');
+    host.scrollTop = host.scrollHeight;
+    expect(host.scrollTop).toBeGreaterThan(0);
+    const save = button('.form-actions-row button:last-child').getBoundingClientRect();
+    expect(save.bottom).toBeLessThanOrEqual(host.getBoundingClientRect().bottom + 1);
+    expect(save.top).toBeGreaterThanOrEqual(host.getBoundingClientRect().top);
+    expect(button(back).disabled).toBeFalse();
+    expect(button(next).disabled).toBeTrue();
+
+    const confirm = spyOn(window, 'confirm').and.returnValues(false, true);
+    const input = host.querySelector<HTMLInputElement>('app-shift-crud input')!;
+    input.value = 'Early';
+    input.dispatchEvent(new Event('input'));
+    click(back);
+    expect(confirm).toHaveBeenCalledWith('Discard unsaved shift changes?');
+    expect(host.querySelector<HTMLInputElement>('app-shift-crud input')?.value).toBe('Early');
+    click(back);
+    expect(host.querySelector('operator-grid')).not.toBeNull();
+    expect(button(next).disabled).toBeFalse();
+    click(next);
+    click(add);
+    click(back);
+    expect(host.querySelector('operator-grid')).not.toBeNull();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  }));
+
   it('preserves an open wizard but prevents interaction on a smaller screen', fakeAsync(() => {
     respondInOrder(() => reply(200, {
       configured: [], roles: ['Root'], templates: {}, existing: {}, pending: false

@@ -2,7 +2,7 @@ import { SelectionModel } from '@angular/cdk/collections';
 import { animate, style, transition, trigger } from '@angular/animations';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, Input, OnInit, OnDestroy, inject, output } from '@angular/core';
+import { Component, Input, OnInit, OnDestroy, inject, output, viewChild } from '@angular/core';
 import { DraftShift, nextDraftId, SetupDraft } from '../setup/setup-draft';
 import type { ShiftDefinitionPayload } from '../services/shift.service';
 import type { ShiftEditorInput } from './shift-crud.component';
@@ -69,6 +69,7 @@ export class ShiftSettingsComponent implements OnInit, OnDestroy {
 
   @Input() setupDraft?: SetupDraft<DraftShift>;
   readonly draftEditorChanged = output<boolean>();
+  private readonly editor = viewChild(ShiftCrudComponent);
   readonly dataSource = new MatTableDataSource<ShiftEditorInput>([]);
   readonly displayedColumns = ['summary'];
   selection = new SelectionModel<ShiftEditorInput>(
@@ -217,6 +218,10 @@ export class ShiftSettingsComponent implements OnInit, OnDestroy {
     this.editorShift = row;
     this.showEditor = true;
     if (this.setupDraft) this.draftEditorChanged.emit(true);
+  }
+
+  cancelEditor(): void {
+    this.editor()?.cancel();
   }
 
   closeEditor(): void {

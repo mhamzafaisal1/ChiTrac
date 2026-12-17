@@ -16,7 +16,7 @@
           Configure ChiTrac<span class="visually-hidden"> — {{ isReview ? 'Review configuration' : step.label }}</span>
         </h1>
         <div class="actions step-navigation">
-          <button type="button" mat-stroked-button (click)="options.pending || !stepIndex ? exit() : goTo(stepIndex - 1)" [disabled]="busy || editorOpen">
+          <button type="button" mat-stroked-button (click)="options.pending || !stepIndex ? exit() : goTo(stepIndex - 1)" [disabled]="busy">
             <mat-icon aria-hidden="true">arrow_back</mat-icon>
             <span>Back</span>
           </button>
