@@ -11,6 +11,7 @@ type TableDashboard = 'machine' | 'operator';
 type Result = LayoutActivation<TableDashboardLayout>;
 
 export class TableLayoutSession {
+  ready = false;
   private chosenThisVisit = false;
   private dirty = false;
   private activeDialog?: MatDialogRef<unknown, Result>;
@@ -42,10 +43,15 @@ export class TableLayoutSession {
   workingLayoutSaved(): void { this.chosenThisVisit = true; }
 
   // A selection belongs to this visit. Never replace it or a draft with a late response.
-  workingPreferences() {
+  workingPreferences(contextId: string, label: string) {
     let owner: string | undefined;
-    return this.settings.userPreferences$.pipe(
+    return this.settings.dashboardPreferences$.pipe(
       switchMap(preferences => {
+        if (preferences === undefined) {
+          this.ready = false;
+          this.edit.unregister(contextId);
+          return EMPTY;
+        }
         // A first save can supply the user ID before the initial preferences request finishes.
         const accountChanged = owner !== undefined && owner !== preferences?.userId;
         owner = preferences?.userId;
@@ -58,6 +64,10 @@ export class TableLayoutSession {
         return dashboardDefault(this.dashboard, preferences, this.settings, this.allowed).pipe(
           switchMap(layout => {
             if (this.isEditing() || this.chosenThisVisit) return EMPTY;
+            if (!this.ready) {
+              this.ready = true;
+              this.edit.register(contextId, label);
+            }
             if (!layout) return of(preferences);
             this.apply(layout);
             return EMPTY;

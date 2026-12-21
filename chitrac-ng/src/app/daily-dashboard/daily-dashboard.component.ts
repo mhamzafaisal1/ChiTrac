@@ -1,3 +1,4 @@
+import { FullScreenLoaderComponent } from '../components/full-screen-loader/full-screen-loader.component';
 import { dashboardDefault } from '../services/dashboard-default';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { A11yModule } from '@angular/cdk/a11y';
@@ -53,6 +54,7 @@ interface DailyDashboardLayoutSnapshot {
   standalone: true,
   imports: [
     CommonModule,
+    FullScreenLoaderComponent,
     A11yModule,
     DragDropModule,
     MatButtonModule,
@@ -77,6 +79,7 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
   @ViewChild(DailyCountByItemChartComponent) itemChart!: DailyCountByItemChartComponent;
 
   isDarkTheme = false;
+  layoutReady = false;
   layoutEditing = false;
   readonly yesterdayChartIds = ['machine-oee', 'item-totals', 'top-operators', 'machine-group-efficiency'];
   yesterdayVisibility: Record<string, boolean> = {};
@@ -146,7 +149,6 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
     // Follow light/dark switches while the page is open (previously read once).
     this.theme.isDark$.pipe(takeUntil(this.destroy$)).subscribe(() => this.detectTheme());
     this.applyDefaultChartVisibility();
-    this.layoutEditService.register(this.layoutContextId, 'Daily Dashboard');
     this.subscribeToLayoutEditing();
     this.subscribeToUserPreferences();
     this.userService.user?.pipe(
@@ -353,9 +355,14 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
 
   private subscribeToUserPreferences(): void {
     this.settingsService.timeFormat$.pipe(takeUntil(this.destroy$)).subscribe(() => this.applyWebsocketCache());
-    this.settingsService.userPreferences$
+    this.settingsService.dashboardPreferences$
       .pipe(
         switchMap(preferences => {
+          if (preferences === undefined) {
+            this.layoutReady = false;
+            this.layoutEditService.unregister(this.layoutContextId);
+            return EMPTY;
+          }
           // Edits and temporary selections belong to this dashboard instance only.
           if (this.layoutEditing || this.layoutChosenThisVisit) return EMPTY;
           const working = preferences?.dashboardLayouts?.experimentalDailyDashboard;
@@ -367,6 +374,10 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
       )
       .subscribe(dashboardLayout => {
         if (this.layoutEditing || this.layoutChosenThisVisit) return;
+        if (!this.layoutReady) {
+          this.layoutReady = true;
+          this.layoutEditService.register(this.layoutContextId, 'Daily Dashboard');
+        }
         if (!dashboardLayout) {
           this.resetLayoutToDefault();
           return;

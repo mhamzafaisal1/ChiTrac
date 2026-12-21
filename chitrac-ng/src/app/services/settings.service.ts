@@ -3,7 +3,7 @@ import type { NamedProductionLayout, ProductionLayoutActivation, ProductionLayou
 import type { Dashboard, LayoutByDashboard, LayoutActivation, LayoutLibrary, LayoutReference, LayoutScope, NamedLayout, DailyDashboardLayout, TableDashboardLayout } from './dashboard-layout.models';
 import { SpfLayout } from '../efficiency-screens/experimental-spf/spf-stations';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { BehaviorSubject, Observable, Subject } from 'rxjs';
+import { BehaviorSubject, combineLatest, Observable, of, Subject, switchMap } from 'rxjs';
 import { tap, map, distinctUntilChanged, finalize, shareReplay, takeUntil } from 'rxjs/operators';
 import { TimeFormat, formatDisplayTime } from '../utils/time-format';
 import { ReportLayoutId } from '../reports/report-columns';
@@ -111,6 +111,15 @@ export class SettingsService {
   public currentTheme$ = this.currentThemeSubject.asObservable();
   private userPreferencesSubject = new BehaviorSubject<UserPreferences | null>(null);
   public userPreferences$ = this.userPreferencesSubject.asObservable();
+  // undefined means startup is pending. null is a resolved session with no preferences.
+  private readonly systemReady = new BehaviorSubject(false);
+  private readonly sessionReady = new BehaviorSubject(false);
+  readonly dashboardPreferences$ = combineLatest([this.systemReady, this.sessionReady]).pipe(
+    map(([system, session]) => system && session),
+    distinctUntilChanged(),
+    switchMap(ready => ready ? this.userPreferences$ : of(undefined))
+  );
+
   public timeFormat$ = this.userPreferences$.pipe(
     map(preferences => preferences?.timeFormat === '24h' ? '24h' as const : '12h' as const),
     distinctUntilChanged()
@@ -147,6 +156,10 @@ export class SettingsService {
         try { localStorage.setItem('chitrac-system-name', settings.systemName); } catch {}
         this.publishEffectiveUserPreferences();
       }),
+      tap({
+        next: () => this.systemReady.next(true),
+        error: () => this.systemReady.next(true)
+      }),
       finalize(() => this.settingsRequest$ = null),
       shareReplay({ bufferSize: 1, refCount: false })
     );
@@ -157,7 +170,11 @@ export class SettingsService {
     return this.http.get<AppSettings>('/api/preferences/system');
   }
 
-  loadUserPreferences(): Observable<UserPreferences> {
+  loadUserPreferences(newSession = false): Observable<UserPreferences> {
+    if (newSession) {
+      this.sessionReady.next(false);
+      this.rawUserPreferences = null;
+    }
     return this.http.get<UserPreferences>('/api/preferences/user', this.preferenceRequestOptions).pipe(
       tap(preferences => {
         this.rawUserPreferences = preferences;
@@ -165,7 +182,14 @@ export class SettingsService {
         if (preferences.theme) {
           this.currentThemeSubject.next(preferences.theme);
         }
-      })
+        this.sessionReady.next(true);
+      }),
+      tap({ error: () => {
+        if (newSession) {
+          this.publishEffectiveUserPreferences();
+          this.sessionReady.next(true);
+        }
+      } })
     );
   }
 
@@ -179,6 +203,7 @@ export class SettingsService {
     localStorage.removeItem('chitrac-summary-dashboard-summary-card-visibility');
     this.rawUserPreferences = null;
     this.publishEffectiveUserPreferences();
+    this.sessionReady.next(true);
   }
 
   saveDashboardTimeframe(dashboardTimeframe: 'current' | 'shift'): Observable<AppSettings> {

@@ -1,4 +1,7 @@
 <div class="dashboard-container" [class.dark-mode]="isDarkTheme">
+  @if (!layouts.ready) {
+    <app-full-screen-loader label="Loading layout..."></app-full-screen-loader>
+  } @else {
   <!-- Same structure/classes as machine-report.component.html (component load only) -->
   <div class="loading-overlay" *ngIf="isLoading">
     <div class="loading-content">
@@ -78,4 +81,5 @@
   </div>
 
   <app-full-screen-loader *ngIf="isOpeningModal"></app-full-screen-loader>
+  }
 </div>

@@ -129,7 +129,7 @@ describe('Daily dashboard layout state', () => {
     user = { getToken: () => 'test-token', hasPermissionLevel: () => true, user: new BehaviorSubject({ username: 'alice' }) };
     editor = new LayoutEditService(user);
     settings = {
-      timeFormat$: of('12h'), userPreferences$: preferences,
+      timeFormat$: of('12h'), dashboardPreferences$: preferences,
       setDailyDashboardChartOrder: jasmine.createSpy('set'),
       saveDailyDashboardChartOrder: jasmine.createSpy('save').and.returnValue(of({})),
     };
@@ -146,6 +146,19 @@ describe('Daily dashboard layout state', () => {
   function visibility(count: number): Record<string, boolean> {
     return Object.fromEntries(dashboard.chartTiles.map((tile, index) => [tile.id, index < count]));
   }
+
+  it('keeps the grid pending until the saved layout resolves', () => {
+    const pending = new Subject<any>();
+    const ref = { scope: 'user', id: 'small' };
+    settings.getLayouts = () => pending;
+    preferences.next(undefined);
+    expect(dashboard.layoutReady).toBeFalse();
+    preferences.next({ defaultDailyDashboardLayout: ref });
+    expect(dashboard.layoutReady).toBeFalse();
+    pending.next({ layouts: [{ ...ref, layout: { gridLayout: '2x2', chartVisibility: visibility(4) } }] });
+    expect(dashboard.layoutReady).toBeTrue();
+    expect(dashboard.visibleChartTiles.length).toBe(4);
+  });
 
   it('defaults legacy layouts to 3x2 and restores 2x2 with exactly four charts', () => {
     expect(dashboard.gridLayout).toBe('3x2');

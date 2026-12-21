@@ -5,7 +5,7 @@ import { SettingsService } from './services/settings.service';
 import { ErrorQueueService } from './services/error-queue.service';
 import { UserService } from './user.service';
 import { WebsocketService } from './services/websocket.service';
-import { Subject, of, catchError, distinctUntilChanged, filter, take, takeUntil, switchMap } from 'rxjs';
+import { Subscription, Subject, of, catchError, distinctUntilChanged, filter, take, takeUntil, switchMap } from 'rxjs';
 import { NavigationFeedbackComponent } from './components/navigation-feedback/navigation-feedback.component';
 
 @Component({
@@ -21,6 +21,7 @@ export class AppComponent implements OnInit, OnDestroy {
   currentTheme: 'light-theme' | 'dark-theme' = document.documentElement.dataset['theme'] === 'light' ? 'light-theme' : 'dark-theme';
   isDarkMode: boolean = this.currentTheme === 'dark-theme';
   private readonly destroy$ = new Subject<void>();
+  private preferenceRequest?: Subscription;
   private hadSignedInUser = false;
 
   constructor(
@@ -49,6 +50,7 @@ export class AppComponent implements OnInit, OnDestroy {
       distinctUntilChanged((previous, next) => previous?.username === next?.username),
       takeUntil(this.destroy$)
     ).subscribe(user => {
+      this.preferenceRequest?.unsubscribe();
       if (user && user.username) {
         this.hadSignedInUser = true;
         // User is logged in, load their theme preference
@@ -111,7 +113,7 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   private loadUserPreferences(): void {
-    this.settingsService.loadUserPreferences().subscribe({
+    this.preferenceRequest = this.settingsService.loadUserPreferences(true).pipe(takeUntil(this.destroy$)).subscribe({
       next: (preferences) => this.applyTheme(preferences.theme || preferences.defaultTheme || this.settingsService.getSettings()?.defaultTheme || 'dark'),
       error: (err) => {
         console.error('[AppComponent] Failed to load user preferences', err);

@@ -40,9 +40,11 @@ for (const dashboard of ['machine', 'operator'] as const) {
       open = jasmine.createSpy().and.returnValue({ afterClosed: () => closed, close: () => closed.complete() });
       session = new TableLayoutSession(dashboard, settings,
         { getToken: () => 'test', hasPermissionLevel: (level: number) => allowed && level === 7 } as any,
-        { markEditsMade() {}, setEditing: (value: boolean) => editing = value } as any,
+        { register() {}, unregister() {}, markEditsMade() {}, setEditing: (value: boolean) => editing = value } as any,
         { open } as any, destroyed, () => editing, apply);
-      session.workingPreferences().subscribe(working);
+      session.workingPreferences(dashboard, dashboard).subscribe(working);
+      settings.loadSettings().subscribe();
+      http.expectOne('/api/utilities/settings').flush({});
       working.calls.reset();
     });
 
@@ -64,6 +66,7 @@ for (const dashboard of ['machine', 'operator'] as const) {
         settings.loadSettings().subscribe();
         http.expectOne('/api/utilities/settings').flush({ mobileDashboardLayouts });
       };
+      settings.clearUserPreferences();
       system({ [dashboard]: shared });
       expect(apply).toHaveBeenCalledWith(shared);
       refresh();
@@ -86,6 +89,16 @@ for (const dashboard of ['machine', 'operator'] as const) {
       system({});
       http.expectOne(base).flush({ layouts: [entry] });
       expect(apply.calls.mostRecent().args[0]).toEqual(layout);
+    });
+
+    it('waits for both preferences and the named layout before displaying content', () => {
+      expect(session.ready).toBeFalse();
+      refresh();
+      expect(session.ready).toBeFalse();
+      expect(working).not.toHaveBeenCalled();
+      http.expectOne(base).flush({ layouts: [entry] });
+      expect(session.ready).toBeTrue();
+      expect(apply).toHaveBeenCalledOnceWith(layout);
     });
 
     it('restores the explicit default and ignores late responses during edits', () => {

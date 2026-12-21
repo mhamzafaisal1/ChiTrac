@@ -13,6 +13,29 @@ describe('Experimental layout preferences', () => {
   });
   afterEach(() => http.verify());
 
+  it('waits for system settings even when the user request completes first', () => {
+    const values: any[] = [];
+    settings.dashboardPreferences$.subscribe(value => values.push(value));
+    settings.loadSettings().subscribe();
+    settings.loadUserPreferences(true).subscribe();
+    http.expectOne('/api/preferences/user').flush({ userId: 'alice' });
+    expect(values).toEqual([undefined]);
+    http.expectOne('/api/utilities/settings').flush({});
+    expect(values).toEqual([undefined, { userId: 'alice' }]);
+  });
+
+  it('falls back to system preferences when the user request fails', () => {
+    const values: any[] = [];
+    settings.dashboardPreferences$.subscribe(value => values.push(value));
+    settings.loadSettings().subscribe();
+    const dashboardLayouts = { experimentalDailyDashboard: { gridLayout: '2x2' } };
+    http.expectOne('/api/utilities/settings').flush({ dashboardLayouts });
+    settings.loadUserPreferences(true).subscribe({ error: () => {} });
+    expect(values).toEqual([undefined]);
+    http.expectOne('/api/preferences/user').flush({}, { status: 503, statusText: 'Offline' });
+    expect(values).toEqual([undefined, { dashboardLayouts }]);
+  });
+
   it('saves and reloads grid, chart order and visibility together', () => {
     const layout = { gridLayout: '2x2', chartOrder: ['machine-status'], chartVisibility: { 'machine-status': true } };
     settings.saveDailyDashboardChartOrder(layout.chartOrder, layout.chartVisibility, '2x2').subscribe();

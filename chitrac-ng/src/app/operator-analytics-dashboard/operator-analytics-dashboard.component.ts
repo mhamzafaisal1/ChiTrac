@@ -264,7 +264,6 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
     );
     this.subscribeToLayoutEditing();
     this.subscribeToUserPreferences();
-    this.layoutEditService.register(this.layoutContextId, 'Operator Dashboard');
     this.updateChartDimensions();
     window.addEventListener("resize", this.handleResize);
 
@@ -819,7 +818,7 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
   }
 
   private subscribeToUserPreferences(): void {
-    this.layouts.workingPreferences()
+    this.layouts.workingPreferences(this.layoutContextId, 'Operator Dashboard')
       .subscribe((preferences) => {
         if (!preferences) {
           this.resetLayoutToDefault();

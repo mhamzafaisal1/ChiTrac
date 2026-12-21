@@ -355,7 +355,6 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
     this.subscribeToLayoutEditing();
     this.subscribeToSystemSettings();
     this.subscribeToUserPreferences();
-    this.layoutEditService.register(this.layoutContextId, "Machine Dashboard");
     this.updateChartDimensions();
     window.addEventListener("resize", this.handleResize);
 
@@ -1408,7 +1407,7 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
   }
 
   private subscribeToUserPreferences(): void {
-    this.layouts.workingPreferences()
+    this.layouts.workingPreferences(this.layoutContextId, "Machine Dashboard")
       .subscribe((preferences) => {
         if (this.machineData.length) this.updateDashboardData(this.machineData);
         if (!preferences) {

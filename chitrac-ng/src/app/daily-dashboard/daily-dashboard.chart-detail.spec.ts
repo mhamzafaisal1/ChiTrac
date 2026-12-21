@@ -133,7 +133,7 @@ describe('Dashboard chart header controls', () => {
         { provide: DateTimeService, useValue: { getConfirmed: () => true } },
         { provide: DashboardTimeframeService, useValue: {} },
         { provide: LayoutEditService, useValue: { register: () => {}, unregister: () => {}, context$: new BehaviorSubject(null), lockRequested$: new Subject(), bindSession: LayoutEditService.prototype.bindSession } },
-        { provide: SettingsService, useValue: { timeFormat$: new Subject(), userPreferences$: new Subject() } },
+        { provide: SettingsService, useValue: { timeFormat$: new Subject(), dashboardPreferences$: new BehaviorSubject(null) } },
         { provide: UserService, useValue: { getToken: () => 'test-token', hasPermissionLevel: () => true, user: new BehaviorSubject({ username: 'alice' }) } },
         { provide: MatDialog, useValue: {} },
       ],
@@ -147,6 +147,25 @@ describe('Dashboard chart header controls', () => {
     fixture.detectChanges(); // Complete the initial (locked) layout subscription first.
   });
   afterEach(() => fixture.destroy());
+
+  it('renders no chart shells until the saved four-chart layout arrives', () => {
+    const settings = TestBed.inject(SettingsService) as any;
+    const library = new Subject<any>();
+    const ref = { scope: 'user', id: 'four' };
+    settings.getLayouts = () => library;
+    settings.dashboardPreferences$.next(undefined);
+    fixture.detectChanges();
+    const grid = fixture.nativeElement.querySelector('.charts-grid');
+    expect(grid.querySelectorAll('.chart-shell').length).toBe(0);
+    settings.dashboardPreferences$.next({ defaultDailyDashboardLayout: ref });
+    fixture.detectChanges();
+    expect(grid.querySelectorAll('.chart-shell').length).toBe(0);
+    const chartVisibility = Object.fromEntries(dashboard.chartTiles.map((tile, i) => [tile.id, i < 4]));
+    library.next({ layouts: [{ ...ref, layout: { gridLayout: '2x2', chartVisibility } }] });
+    fixture.detectChanges();
+    expect(grid.classList.contains('layout-two-by-two')).toBeTrue();
+    expect(grid.querySelectorAll('.chart-shell').length).toBe(4);
+  });
 
   it('keeps daily-count options in Edit Layout with isolated pointer and keyboard events', () => {
     dashboard.chartTiles = dashboard.chartTiles.filter(tile => tile.id === 'daily-counts');
