@@ -52,7 +52,7 @@ import {
 import { parseDurationDisplay } from '../../shared/utils/duration-format';
 import { PercentBreakpointService } from '../../services/percent-breakpoint.service';
 import { BaseTableHeaderComponent } from './base-table-header.component';
-import { BaseTableGroup, groupedTableRows, isReportGroupExpandable } from './base-table-groups';
+import { BaseTableGroup, groupedTableRows, isReportGroupExpandable, reportGroupContentWidth } from './base-table-groups';
 import { BaseTableGroupCellComponent } from './base-table-group-cell.component';
 import { BaseTableTemplateCellComponent } from './base-table-template-cell.component';
 
@@ -203,18 +203,26 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
     'Down Time',
     'Run Time',
   ]);
+  private groupContentWidth?: number;
+  private readonly handleFontsLoaded = () => {
+    if (!this.rowGroups) return;
+    this.groupContentWidth = undefined;
+    this.rebuildColumnDefs();
+  };
   private readonly handleResize = () => this.rebuildColumnDefs();
 
   constructor(private percentBreakpointService: PercentBreakpointService) {}
 
   ngOnInit(): void {
     if (!this.columnDefs.length) this.rebuildColumnDefs();
+    document.fonts?.addEventListener('loadingdone', this.handleFontsLoaded);
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('scroll', this.dismissTooltipOnScroll, true);
   }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['rowGroups'] || changes['groupIdentityColumn'] || changes['columns']) {
+      this.groupContentWidth = undefined;
       const validKeys = new Set(this.rowGroups?.filter(isReportGroupExpandable).map(group => group.key));
       this.expandedGroups = new Set([...this.expandedGroups].filter(key => validKeys.has(key)));
       this.refreshGroupedRows();
@@ -261,6 +269,7 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    document.fonts?.removeEventListener('loadingdone', this.handleFontsLoaded);
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('scroll', this.dismissTooltipOnScroll, true);
     this.closeCellTooltip();
@@ -571,12 +580,18 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private getMinimumColumnWidth(column: string): number {
-    if (this.rowGroups && column === this.groupIdentityColumn) return 220;
+    if (this.rowGroups && column === this.groupIdentityColumn) {
+      // Only padding changes on resize. Measure the full report once per dataset and font change.
+      this.groupContentWidth ??= reportGroupContentWidth(this.rowGroups, column);
+      const padding = window.matchMedia('(max-width: 768px)').matches ? 8 : 16;
+      return Math.max(220, this.groupContentWidth + 2 * padding + 4); // Cell borders and rounding.
+    }
     if (window.innerWidth <= 768) return this.getInitialColumnWidth(column);
     return this.columnEditMode ? 150 : 85;
   }
 
   private getInitialColumnWidth(column: string): number {
+    // Preserve the flex weight so a long name does not also claim more of the spare width.
     if (this.rowGroups && column === this.groupIdentityColumn) return 220;
     const mobile = window.innerWidth <= 768;
     const nameColumns = ['Operator Name', 'Machine Name', 'Operator', 'Machine', 'Item', 'Item Name', 'Fault Type'];

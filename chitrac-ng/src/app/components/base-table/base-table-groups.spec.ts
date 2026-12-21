@@ -118,6 +118,72 @@ for (const identity of ['Machine', 'Operator']) {
       providers: [provideNoopAnimations(), { provide: PercentBreakpointService, useValue: { getColorClass: () => '' } }]
     }));
 
+    it('reserves the widest name and pill together and scrolls inside the grid', fakeAsync(() => {
+      const fixture = TestBed.createComponent(BaseTableComponent);
+      const root: HTMLElement = fixture.nativeElement;
+      const input = (name: string, value: unknown) => fixture.componentRef.setInput(name, value);
+      const refresh = () => { fixture.detectChanges(); tick(150); fixture.detectChanges(); };
+      const group = (key: string, name: string, ...items: string[]) => ({
+        key, summary: { [identity]: name }, details: items.map(Item => ({ Item }))
+      });
+      const name = 'Christopher Alexander Williamson';
+      const item = 'Extra Large Hospitality Bath Towel With Extended Item Description';
+      input('columns', [identity, 'Worked Time', 'Efficiency', 'Standard', 'Total Count']);
+      input('groupIdentityColumn', identity);
+      input('enableToolbar', false);
+      input('fillAvailableWidth', true);
+      input('rowGroups', [group('one', 'Alex', 'Sheet'), group('two', name, item),
+        group('three', name, 'Sheet', 'Towel')]);
+      const cell = '.report-summary .ag-cell[col-id="' + identity + '"]';
+      for (const width of [667, 844, 932, 1440]) {
+        root.style.width = width + 'px';
+        window.dispatchEvent(new Event('resize'));
+        refresh();
+        const cells = root.querySelectorAll<HTMLElement>(cell);
+        expect(cells.length).toBe(3);
+        cells.forEach(el => {
+          const badge = el.querySelector<HTMLElement>('.count')!;
+          const label = el.querySelector<HTMLElement>('.name')!;
+          expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
+          expect(badge.scrollWidth).toBeLessThanOrEqual(badge.clientWidth + 1);
+          expect(badge.getBoundingClientRect().right).toBeLessThanOrEqual(el.getBoundingClientRect().right);
+        });
+        if (width === 667) {
+          const viewport = root.querySelector<HTMLElement>('.ag-body-horizontal-scroll-viewport')!;
+          expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth);
+          viewport.scrollLeft = 80;
+          expect(viewport.scrollLeft).toBeGreaterThan(0);
+          viewport.scrollLeft = 0;
+          expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
+        }
+      }
+      input('rowGroups', [group('one', 'Alex', 'Sheet')]);
+      refresh();
+      expect(fixture.componentInstance.columnDefs[0].minWidth).toBe(220);
+      fixture.destroy();
+    }));
+
+    it('reserves room for long detail items before a group is expanded', fakeAsync(() => {
+      const fixture = TestBed.createComponent(BaseTableComponent);
+      const root: HTMLElement = fixture.nativeElement;
+      root.style.width = '667px';
+      fixture.componentRef.setInput('columns', [identity, 'Efficiency']);
+      fixture.componentRef.setInput('fillAvailableWidth', true);
+      fixture.componentRef.setInput('groupIdentityColumn', identity);
+      fixture.componentRef.setInput('rowGroups', [{ key: 'a', summary: { [identity]: 'Alpha' },
+        details: [{ Item: 'Extra Large Hospitality Bath Towel With Extended Item Description' }, { Item: 'Sheets' }] }]);
+      fixture.detectChanges(); tick(100); fixture.detectChanges();
+      const summary = root.querySelector<HTMLElement>('.report-summary .ag-cell')!;
+      const before = summary.clientWidth;
+      expect(Number(fixture.componentInstance.columnDefs[0].minWidth)).toBeGreaterThan(220);
+      root.querySelector<HTMLButtonElement>('.group-label')!.click();
+      fixture.detectChanges(); tick(100); fixture.detectChanges();
+      const detail = root.querySelector<HTMLElement>('.report-detail .name')!;
+      expect(detail.getBoundingClientRect().right).toBeLessThanOrEqual(summary.getBoundingClientRect().right);
+      expect(summary.clientWidth).toBe(before);
+      fixture.destroy();
+    }));
+
     it('gives details and empty details a distinct themed background without a row-edge inset', fakeAsync(() => {
       const fixture = TestBed.createComponent(BaseTableComponent);
       const root: HTMLElement = fixture.nativeElement;

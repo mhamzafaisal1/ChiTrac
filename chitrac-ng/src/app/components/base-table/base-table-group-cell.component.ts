@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { ICellRendererAngularComp } from 'ag-grid-angular';
 import { ICellRendererParams } from 'ag-grid-community';
-import { BaseTableGroupRow } from './base-table-groups';
+import { BaseTableGroupRow, groupBadge } from './base-table-groups';
 
 interface GroupCellParams extends ICellRendererParams {
   onToggle: (key: string) => void;
@@ -22,7 +22,7 @@ interface GroupCellParams extends ICellRendererParams {
       <ng-template #staticSummary><span class="summary-label"><ng-container *ngTemplateOutlet="summaryLabel"></ng-container></span></ng-template>
       <ng-template #summaryLabel>
         <span class="name">{{ label }}</span>
-        <span class="count" *ngIf="group.detailCount" [attr.title]="group.singleItem || null">{{ group.singleItem || group.detailCount + ' items' }}</span>
+        <span class="count" *ngIf="group.detailCount" [attr.title]="group.singleItem || null">{{ badge }}</span>
       </ng-template>
     </ng-container>
     <ng-template #item><span class="name">{{ label }}</span></ng-template>
@@ -33,20 +33,22 @@ interface GroupCellParams extends ICellRendererParams {
       border: 0; padding: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left; }
     .summary-label { cursor: default; }
     mat-icon { flex: none; width: 20px; height: 20px; font-size: 20px; color: var(--theme-color-primary); }
-    .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .count { flex: 0 1 auto; min-width: 0; max-width: 50%; padding: 0 6px; border-radius: 999px;
-      font-size: 12px; font-weight: 700; color: var(--theme-color-primary); overflow: hidden; text-overflow: ellipsis;
-      white-space: nowrap; background: color-mix(in srgb, var(--theme-color-primary) 16%, transparent); }
+    .name, .count { flex: none; white-space: nowrap; }
+    .count { padding: 0 6px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; color: var(--theme-color-primary);
+      background: color-mix(in srgb, var(--theme-color-primary) 16%, transparent); }
     .group-label:focus-visible { outline: 2px solid var(--theme-color-primary); outline-offset: 2px; }
   `]
 })
 export class BaseTableGroupCellComponent implements ICellRendererAngularComp {
   group!: BaseTableGroupRow;
   label = '';
+  badge = '';
   private params!: GroupCellParams;
   agInit(params: GroupCellParams): void {
     this.params = params;
     this.group = params.data.__baseTableGroup;
+    this.badge = groupBadge(this.group.singleItem, this.group.detailCount);
     this.label = String(params.value ?? '');
   }
   refresh(params: GroupCellParams): boolean { this.agInit(params); return true; }
