@@ -55,7 +55,7 @@
     </mat-nav-list>
   </mat-sidenav>
 
-  <mat-sidenav-content>
+  <mat-sidenav-content appPageScroll>
     <mat-toolbar class="main-toolbar">
       <span class="toolbar-brand">
         <span *ngIf="user?.username" class="menu-button" [class.menu-shown]="shownMenu !== ''">
@@ -145,7 +145,7 @@
 
 
     <div class="sidenav-content">
-      <router-outlet />
+      <ng-content />
     </div>
   </mat-sidenav-content>
 </mat-sidenav-container>

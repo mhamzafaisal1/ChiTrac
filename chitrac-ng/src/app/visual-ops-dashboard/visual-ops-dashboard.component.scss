@@ -1,3 +1,5 @@
+:host { display: flex; flex-direction: column; flex: 1; }
+
 .visual-ops-page {
   --page-bg: #f5f7fb;
   --panel-bg: #ffffff;
@@ -8,7 +10,7 @@
   --watch: #d98b18;
   --bad: #d94343;
   --info: #2675d8;
-  min-height: calc(100vh - 64px);
+  flex: 1;
   padding: 24px;
   color: var(--text);
   background:

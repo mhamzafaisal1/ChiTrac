@@ -1,0 +1,16 @@
+@if (items().length) {
+  <nav aria-label="Breadcrumb">
+    <ol>
+      @for (item of items(); track item.label) {
+        <li>
+          @if (!$first) { <span class="separator" aria-hidden="true">/</span> }
+          @if ($last) {
+            <span aria-current="page">{{ item.label }}</span>
+          } @else {
+            <a [routerLink]="item.path" [queryParams]="item.menu ? { menu: item.menu } : null">{{ item.label }}</a>
+          }
+        </li>
+      }
+    </ol>
+  </nav>
+}

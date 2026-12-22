@@ -6,11 +6,12 @@ import { ErrorQueueService } from './services/error-queue.service';
 import { UserService } from './user.service';
 import { WebsocketService } from './services/websocket.service';
 import { Subscription, Subject, of, catchError, distinctUntilChanged, filter, take, takeUntil, switchMap } from 'rxjs';
+import { BreadcrumbsComponent } from './components/breadcrumbs/breadcrumbs.component';
 import { NavigationFeedbackComponent } from './components/navigation-feedback/navigation-feedback.component';
 
 @Component({
     selector: 'ct-root',
-    imports: [NavMainMenuComponent, RouterOutlet, NavigationFeedbackComponent],
+    imports: [NavMainMenuComponent, RouterOutlet, BreadcrumbsComponent, NavigationFeedbackComponent],
     templateUrl: './app.component.html',
     styleUrl: './app.component.scss'
 })

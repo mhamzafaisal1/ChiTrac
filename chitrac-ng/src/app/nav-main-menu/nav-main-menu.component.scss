@@ -16,11 +16,17 @@
   
 }
 
+// Let the toolbar and breadcrumbs take their natural height, including on phones.
+.sidenav-container mat-sidenav-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.main-toolbar { flex: none; }
+
 .sidenav-content {
-  // margin: 1em;
-  min-height: 93.25%;
-  
-  // overflow-y: hidden;
+  flex: 1 0 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   background-color: var(--theme-background);

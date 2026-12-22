@@ -17,6 +17,7 @@ export const legacyProductionRoutes: Routes = [
   { path: 'ng/eight-station-demo', data: { previousScreen: 'Eight Station Demo' } },
 ].map(route => ({
   ...route,
+  data: { ...route.data, productionScreen: true },
   loadComponent: () => import('./retired-production-screen/retired-production-screen.component')
     .then(module => module.RetiredProductionScreenComponent),
 }));

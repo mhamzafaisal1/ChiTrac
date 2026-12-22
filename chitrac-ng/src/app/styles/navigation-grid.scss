@@ -1,12 +1,13 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
   flex: 1;
 }
 
 .home {
   padding: 16px;
   background: var(--sg-color-blue-gray-medium-200);
-  min-height: calc(100dvh - 64px);
+  flex: 1;
 }
 
 .home-grid {

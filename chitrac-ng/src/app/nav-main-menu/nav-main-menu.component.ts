@@ -1,11 +1,11 @@
-import { isNavigationMenu, navigationEntries } from '../services/navigation-menu';
+import { isNavigationMenu, menuParents, navigationEntries, resolveNavigation } from '../services/navigation-menu';
 import { Component, inject, Output, Input, EventEmitter, ViewChild, HostListener, OnInit, OnDestroy, Optional } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterPreloader } from '@angular/router';
 
 import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
 import { ConnectedPosition, Overlay, OverlayModule } from '@angular/cdk/overlay';
-import { RouterOutlet, RouterModule } from '@angular/router';
+import { RouterModule } from '@angular/router';
 
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatButtonModule } from '@angular/material/button';
@@ -33,6 +33,7 @@ import { UserLoginComponent } from '../user-login/user-login.component';
 import { NavigationActionsService } from '../services/navigation-actions.service';
 import { ProductionScreenLayoutsService } from '../services/production-screen-layouts.service';
 import { ProductionLayoutReference } from '../services/production-layout.models';
+import { PageScrollDirective } from './page-scroll.directive';
 import { ProductionScreenNavigationService } from '../services/production-screen-navigation.service';
 
 const left = [
@@ -57,11 +58,11 @@ const right = [
     styleUrl: './nav-main-menu.component.scss',
     imports: [
         CommonModule,
-        RouterOutlet,
         RouterModule,
         MatToolbarModule,
         MatButtonModule,
         MatSidenavModule,
+        PageScrollDirective,
         MatListModule,
         MatIconModule,
         MatMenuModule,
@@ -150,60 +151,6 @@ export class NavMainMenuComponent implements OnInit, OnDestroy {
 
   /** Prevents the opening click from immediately closing the menu via document:click. */
   private ignoreDocumentClick = false;
-
-  private readonly routeMenuMap: { menu: string; parent?: string; routes: string[] }[] = [
-    {
-      menu: 'dashboards',
-      routes: [
-        '/ng/action-center',
-        '/ng/downtime-pareto',
-        '/ng/shift-handoff',
-        '/ng/visual-ops',
-        '/ng/machineAnalytics',
-        '/ng/operatorAnalytics',
-        '/ng/itemAnalytics',
-        '/ng/daily-summary',
-        '/ng/daily-dashboard',
-        '/ng/comparison-dashboard',
-        '/ng/analytics/machine-dashboard'
-      ]
-    },
-    {
-      menu: 'productionScreens',
-      routes: [
-        '/ng/production-screen',
-        '/ng/blanket-blaster-one',
-        '/ng/blanket-blaster-two',
-        '/ng/spl-efficiency-screen',
-        '/ng/lpl-efficiency-screen',
-        '/ng/machine-efficiency-lane',
-        '/ng/spl-col-efficiency-screen',
-        '/ng/spf-col-efficiency-screen',
-        '/ng/lpls-efficiency-screen',
-        '/ng/spfs-efficiency-screen',
-        '/ng/experimental/spf',
-        '/ng/blanket-blasters-efficiency-screen'
-      ]
-    },
-    {
-      menu: 'reports',
-      routes: [
-        '/ng/reports/machine-report',
-        '/ng/reports/comparison-report',
-        '/ng/reports/shift-comparison-report',
-        '/ng/reports/operator-report',
-        '/ng/reports/item-report',
-        '/ng/reports/fault-report',
-        '/ng/reports/report-subscriptions'
-      ]
-    },
-    {
-      menu: 'settings',
-      routes: [
-        '/ng/settings'
-      ]
-    }
-  ];
 
   isHandset$: Observable<boolean> = this.breakpointObserver.observe(Breakpoints.Handset)
     .pipe(
@@ -440,11 +387,11 @@ export class NavMainMenuComponent implements OnInit, OnDestroy {
   }
 
   private openMenuForCurrentRoute(): void {
-    const currentMenu = this.getCurrentRouteMenu();
+    const { menu: currentMenu } = resolveNavigation(this.router.routerState.snapshot.root.firstChild);
 
     if (currentMenu && currentMenu !== 'main') {
       this.shownMenu = currentMenu;
-      const parentMenu = this.routeMenuMap.find(group => group.menu === currentMenu)?.parent;
+      const parentMenu = menuParents[currentMenu];
       this.menuHistory = parentMenu ? ['main', parentMenu] : ['main'];
       this.menuIndex = this.menuHistory.length;
       return;
@@ -453,15 +400,6 @@ export class NavMainMenuComponent implements OnInit, OnDestroy {
     this.shownMenu = 'main';
     this.menuIndex = 0;
     this.menuHistory = new Array();
-  }
-
-  private getCurrentRouteMenu(): string {
-    const currentPath = this.router.url.split('?')[0].split('#')[0];
-    const routeMatch = this.routeMenuMap.find(group =>
-      group.routes.some(route => currentPath === route || currentPath.startsWith(`${route}/`))
-    );
-
-    return routeMatch?.menu || 'main';
   }
 
   private isCurrentRouteProtectedForAnonymous(): boolean {

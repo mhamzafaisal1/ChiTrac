@@ -1,0 +1,42 @@
+:host {
+  display: block;
+  min-width: 0;
+  flex: none;
+}
+
+nav {
+  overflow-x: auto;
+  color: var(--theme-color-text);
+  background: var(--theme-background);
+}
+
+ol, li {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+ol {
+  list-style: none;
+  margin: 0;
+  padding: 4px 8px;
+  width: max-content;
+  font: 600 13px/20px Montserrat, sans-serif;
+}
+
+a, [aria-current] {
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+a:hover, a:focus-visible {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+a:focus-visible { outline: 2px solid currentColor; }
+.separator { margin-inline: 3px; }
+
+@media (max-width: 760px), (max-height: 500px) {
+  ol { padding: 2px 4px; font-size: 12px; }
+  .separator { margin-inline: 0; }
+}
