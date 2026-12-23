@@ -87,8 +87,7 @@ interface BaseTableHeaderParams extends IHeaderParams {
       align-self: center;
       min-width: 0;
       overflow: hidden;
-      white-space: normal;
-      overflow-wrap: anywhere;
+      white-space: nowrap;
       line-height: 1.2;
     }
 

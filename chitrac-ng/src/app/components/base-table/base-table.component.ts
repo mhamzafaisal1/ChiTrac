@@ -115,6 +115,8 @@ let nextTooltipId = 0;
 export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
   @Input() columns: string[] = [];
   @Input() rows: any[] = [];
+  /** Plain-text columns whose longest name must survive grid fitting. */
+  @Input() nameColumns: readonly string[] = [];
   @Input() columnOptions: Record<string, BaseTableColumnOptions<any>> = {};
   @Input() cellTemplates: Record<string, TemplateRef<{ $implicit: any }>> = {};
   @Input() pageSizes: number[] = [];
@@ -204,8 +206,38 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
     'Run Time',
   ]);
   private groupContentWidth?: number;
+  private readonly measureContext = document.createElement('canvas').getContext('2d');
+  private nameMeasurements = new Map<string, number>();
+  private nameWidths = new Map<string, number>();
+
+  private updateNameWidths(): boolean {
+    const measurements = new Map<string, number>();
+    const widths = new Map<string, number>();
+    const context = this.measureContext;
+    if (context) context.font = '400 14px Montserrat, sans-serif';
+    for (const column of this.nameColumns) {
+      let widest = 0;
+      for (const row of this.rows) {
+        if (row.isDummy) continue;
+        const text = String(row[column] ?? '');
+        const width = measurements.get(text) ?? this.nameMeasurements.get(text)
+          ?? Math.ceil(context?.measureText(text).width ?? text.length * 14);
+        measurements.set(text, width);
+        widest = Math.max(widest, width);
+      }
+      widths.set(column, widest);
+    }
+    // Discard departed names and avoid rebuilding the grid on ordinary live updates.
+    this.nameMeasurements = measurements;
+    const changed = this.nameWidths.size !== widths.size
+      || this.nameColumns.some(column => widths.get(column) !== this.nameWidths.get(column));
+    this.nameWidths = widths;
+    return changed;
+  }
+
   private readonly handleFontsLoaded = () => {
-    if (!this.rowGroups) return;
+    this.nameMeasurements.clear();
+    this.updateNameWidths();
     this.groupContentWidth = undefined;
     this.rebuildColumnDefs();
   };
@@ -221,6 +253,8 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    const namesChanged = !!(changes['nameColumns'] || (changes['rows'] && this.nameColumns.length))
+      && this.updateNameWidths();
     if (changes['rowGroups'] || changes['groupIdentityColumn'] || changes['columns']) {
       this.groupContentWidth = undefined;
       const validKeys = new Set(this.rowGroups?.filter(isReportGroupExpandable).map(group => group.key));
@@ -256,7 +290,7 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
       .filter((input) => input !== 'columns')
       .some((input) => changes[input]);
 
-    if (!this.columnDefs.length || columnsChanged || otherColumnDefinitionInputChanged) {
+    if (!this.columnDefs.length || columnsChanged || otherColumnDefinitionInputChanged || namesChanged) {
       this.rebuildColumnDefs();
     }
 
@@ -475,7 +509,7 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
       colId: column,
       field: column,
       headerName: column,
-      wrapHeaderText: true,
+      wrapHeaderText: false,
       autoHeaderHeight: true,
       cellDataType: this.rowGroups || this.mixedValueColumns.includes(column) ? false : undefined,
       // Expansion updates renderer metadata while the displayed identity stays the same.
@@ -487,9 +521,6 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
       suppressMovable: !this.columnEditMode,
       suppressHeaderMenuButton: true,
       resizable: false,
-      minWidth: this.getMinimumColumnWidth(column),
-      flex: this.fillAvailableWidth ? this.getInitialColumnWidth(column) : undefined,
-      width: this.fillAvailableWidth ? undefined : this.getInitialColumnWidth(column),
       comparator: this.rowGroups ? (a, b, nodeA, nodeB) => this.getComparator(column)(
         nodeA.data?.__baseTableGroup?.summary[column] ?? a,
         nodeB.data?.__baseTableGroup?.summary[column] ?? b) : this.getComparator(column),
@@ -515,8 +546,7 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
       headerComponentParams: {
         innerHeaderComponent: BaseTableHeaderComponent,
         innerHeaderComponentParams: {
-          landscapeLabel: this.landscapeHeaderLabels[column]
-            ?? (this.compactModalHeaders ? modalLandscapeHeaderLabels[column] : undefined),
+          landscapeLabel: this.landscapeLabel(column),
           editMode: this.columnEditMode,
           reorderOnly: this.columnReorderOnly,
           toggleable: this.isColumnToggleable(column),
@@ -525,6 +555,7 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
         },
       },
       ...this.columnOptions[column],
+      ...this.columnSizing(column),
     }));
 
     if (this.gridApi) {
@@ -579,31 +610,55 @@ export class BaseTableComponent implements OnInit, OnChanges, OnDestroy {
     };
   }
 
-  private getMinimumColumnWidth(column: string): number {
+  private landscapeLabel(column: string): string | undefined {
+    return this.landscapeHeaderLabels[column]
+      ?? (this.compactModalHeaders ? modalLandscapeHeaderLabels[column] : undefined);
+  }
+
+  private columnSizing(column: string): Pick<ColDef, 'minWidth' | 'width' | 'flex'> {
+    const mobile = window.innerWidth <= 768;
+    const padding = mobile ? 8 : 16;
+    const options = this.columnOptions[column];
+    const sortable = options?.sortable ?? (!this.disableSorting && !this.columnEditMode);
+    const header = this.headerWidth(column, sortable);
+    const initial = this.getInitialColumnWidth(column, header);
+    let content = this.nameWidths.get(column) ?? 0;
     if (this.rowGroups && column === this.groupIdentityColumn) {
       // Only padding changes on resize. Measure the full report once per dataset and font change.
       this.groupContentWidth ??= reportGroupContentWidth(this.rowGroups, column);
-      const padding = window.matchMedia('(max-width: 768px)').matches ? 8 : 16;
-      return Math.max(220, this.groupContentWidth + 2 * padding + 4); // Cell borders and rounding.
+      content = Math.max(content, this.groupContentWidth);
     }
-    if (window.innerWidth <= 768) return this.getInitialColumnWidth(column);
-    return this.columnEditMode ? 150 : 85;
+    const floor = this.rowGroups && column === this.groupIdentityColumn ? 220 : mobile ? initial : 85;
+    return {
+      minWidth: Math.max(floor, header, options?.minWidth ?? 0, this.columnEditMode ? 150 : 0, content + 2 * padding + 4),
+      flex: this.fillAvailableWidth ? initial : undefined,
+      width: this.fillAvailableWidth ? undefined : initial,
+    };
   }
 
-  private getInitialColumnWidth(column: string): number {
+  private headerWidth(column: string, sortable: boolean): number {
+    // Match BaseTableHeaderComponent's abbreviated labels and compact modal styles.
+    const landscape = window.matchMedia(
+      '(orientation: landscape) and (max-width: 760px), ' +
+      '(orientation: landscape) and (max-width: 959.98px) and (pointer: coarse), ' +
+      '(orientation: landscape) and (max-width: 1024px) and (max-height: 600px)'
+    ).matches;
+    const compact = window.innerWidth <= 768 || (landscape && this.compactModalHeaders);
+    const label = (landscape && this.landscapeLabel(column)) || column;
+    const context = this.measureContext;
+    if (context) context.font = compact ? '500 12px Montserrat, sans-serif' : '500 14px Montserrat, sans-serif';
+    const text = Math.ceil(context?.measureText(label).width ?? label.length * 14);
+    return text + (compact ? 16 : 32) + (sortable ? 24 : 0) + 4;
+  }
+
+  private getInitialColumnWidth(column: string, header: number): number {
     // Preserve the flex weight so a long name does not also claim more of the spare width.
     if (this.rowGroups && column === this.groupIdentityColumn) return 220;
     const mobile = window.innerWidth <= 768;
     const nameColumns = ['Operator Name', 'Machine Name', 'Operator', 'Machine', 'Item', 'Item Name', 'Fault Type'];
     const mobileMinimum = column === 'Status' ? 64 : nameColumns.includes(column) ? 160 : column === 'Current Machine' ? 140 : 100;
     const minimum = mobile ? Math.max(mobileMinimum, this.columnEditMode ? 150 : 0) : 85;
-    const canvas = document.createElement('canvas');
-    const context = canvas.getContext('2d');
-    if (!context) return Math.max(minimum, 120);
-
-    context.font = mobile ? '500 12px Montserrat' : '500 14px Montserrat';
-    // Leave room for padding and sorting without squeezing mobile headers.
-    return Math.max(minimum, Math.ceil(context.measureText(column).width + (mobile ? 40 : 55)));
+    return Math.max(minimum, header);
   }
 
   private getSortableValue(value: any): string | number {

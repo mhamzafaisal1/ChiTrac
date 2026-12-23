@@ -42,6 +42,8 @@ describe('Operator dashboard refresh stability', () => {
       { provide: PercentBreakpointService, useValue: { getColorClass: () => '', getOeColorClass: () => '', getDashboardColor: () => 'green', getOeDashboardColor: () => 'green' } }
     ] });
     fixture = TestBed.createComponent(OperatorAnalyticsDashboardComponent); dashboard = fixture.componentInstance;
+    // This suite stubs ngOnInit to drive updates directly after layout loading.
+    dashboard.layouts = { ready: true, allowed: false };
     fixture.nativeElement.style.width = '1600px'; fixture.nativeElement.style.height = 'auto';
     dashboard.startTime = '2026-11-20T06:00:00Z'; dashboard.endTime = '2026-11-20T18:00:00Z';
     spyOn(dashboard, 'loadMachineStatusCounts').and.stub(); spyOn(dashboard, 'loadIdleOperatorSummary').and.stub();

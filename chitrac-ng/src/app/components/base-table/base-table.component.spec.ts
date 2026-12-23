@@ -121,10 +121,45 @@ describe('Mobile table column sizing', () => {
     expect(definition('Operator Name').minWidth).toBeGreaterThanOrEqual(160);
     setWidth(1024);
     window.dispatchEvent(new Event('resize'));
-    expect(component.columnDefs.every(column => column.minWidth === 85)).toBeTrue();
+    expect(component.columnDefs.every(column => column.minWidth! >= 85)).toBeTrue();
+    expect(definition('Current Machine Serial').minWidth!).toBeGreaterThan(150);
     setWidth(768);
     window.dispatchEvent(new Event('resize'));
     expect(definition('Operator Name').minWidth).toBeGreaterThanOrEqual(160);
+  });
+
+  it('uses landscape labels for header minimums and honors larger configured widths', () => {
+    setWidth(844);
+    spyOn(window, 'matchMedia').and.returnValue({ matches: true } as MediaQueryList);
+    component.landscapeHeaderLabels = { 'Current Machine Serial': 'Serial', 'Worked Time': 'Worked' };
+    component.columnOptions = { Status: { minWidth: 185 } };
+    component.ngOnChanges({ landscapeHeaderLabels: {} as any });
+    const short = definition('Current Machine Serial').minWidth!;
+    expect(definition('Worked Time').minWidth!).toBeGreaterThan(85);
+    expect(definition('Worked Time').wrapHeaderText).toBeFalse();
+    expect(definition('Status').minWidth).toBe(185);
+    component.landscapeHeaderLabels = {};
+    component.ngOnChanges({ landscapeHeaderLabels: {} as any });
+    expect(definition('Current Machine Serial').minWidth!).toBeGreaterThan(short);
+  });
+
+  it('fits full dashboard names and skips rebuilding for unchanged name widths', () => {
+    component.nameColumns = ['Operator Name', 'Current Machine'];
+    component.rows = [
+      { 'Operator Name': 'Jo', 'Current Machine': 'Large Piece Folder Station Number Twenty' },
+      { 'Operator Name': 'Alexandra Long Operator Surname', 'Current Machine': 'SPF1' },
+    ];
+    component.ngOnChanges({ rows: {} as any });
+    const width = definition('Operator Name').minWidth!;
+    expect(width).toBeGreaterThan(180);
+    expect(definition('Current Machine').minWidth!).toBeGreaterThan(200);
+    const original = component.columnDefs;
+    component.rows = component.rows.map(row => ({ ...row, Count: 42 })).reverse();
+    component.ngOnChanges({ rows: {} as any });
+    expect(component.columnDefs).toBe(original);
+    component.rows = [...component.rows, { 'Operator Name': 'W'.repeat(48) }];
+    component.ngOnChanges({ rows: {} as any });
+    expect(definition('Operator Name').minWidth!).toBeGreaterThan(width);
   });
 
   it('keeps edit-mode controls at least 150px wide and preserves saved order and visibility', () => {
