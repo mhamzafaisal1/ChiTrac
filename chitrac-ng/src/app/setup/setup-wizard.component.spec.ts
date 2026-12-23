@@ -46,6 +46,32 @@ describe('SetupWizardComponent', () => {
     fixture.detectChanges();
   }
 
+  it('allows direct returns through the furthest visited step while prerequisites are valid', fakeAsync(() => {
+    fetchSpy.and.callFake(() => response(200, {
+      templates: { machine: [template] }, configured: ['item', 'operator'], roles: [], pending: false
+    }));
+    open();
+    click('Load Defaults');
+    expect(findButton('Items')?.disabled).toBeTrue();
+    for (let i = 0; i < 3; i++) click('Next');
+    click('Machines');
+    expect(root().textContent).toContain('Washer');
+    expect(findButton('Users')?.disabled).toBeTrue();
+    expect(findButton('Review')?.disabled).toBeTrue();
+    const draft = fixture.componentInstance['machineDraft'];
+    draft.remove(draft.read()[0]);
+    fixture.detectChanges();
+    expect(findButton('Shifts')?.disabled).toBeTrue();
+    click('Load Defaults');
+    click('Shifts');
+    click('Items');
+    click('Operators');
+    click('Shifts');
+    expect(root().querySelector('h1')?.textContent).toContain('Shifts');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    tick(20);
+  }));
+
   it('keeps step defaults in memory across Back and writes only the confirmed draft', fakeAsync(() => {
     fetchSpy.and.callFake((url: string) => url.endsWith('/open')
       ? response(200, { templates: { machine: [template] }, roles: ['Root'], configured: ['item', 'operator', 'shift', 'user'], pending: false })
@@ -146,6 +172,7 @@ describe('SetupWizardComponent', () => {
     open();
     expect(root().querySelector('h1')?.textContent).toContain('Review configuration');
     expect(root().textContent).toContain('3 confirmed');
+    expect(findButton('Machines')?.disabled).toBeTrue();
     click('Retry save and restart');
     const [, init] = fetchSpy.calls.mostRecent().args as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toEqual({ resume: true });

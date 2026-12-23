@@ -1,10 +1,13 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
   color: var(--theme-color-text);
 }
 
 .wizard {
-  min-height: calc(100svh - 60px);
+  flex: 1 0 auto;
+  display: flow-root;
   padding: clamp(1rem, 5vw, 3.5rem);
   background: var(--theme-color-surface);
 }
@@ -12,6 +15,15 @@
 .wizard.wizard-active {
   padding: 0;
   background: var(--sg-color-blue-gray-medium-200);
+}
+
+.wizard-settings {
+  display: flow-root;
+}
+
+.wizard-settings > :is(machine-grid, app-item-grid, operator-grid) {
+  display: block;
+  padding-block-end: 0.5em;
 }
 
 .wizard-panel {

@@ -21,14 +21,16 @@
             <span>Back</span>
           </button>
           @if (!isReview) {
-            <button type="button" mat-flat-button (click)="goTo(stepIndex + 1)" [disabled]="busy || editorOpen || !canAdvance(step.key)">
+            <button type="button" mat-flat-button (click)="goTo(stepIndex + 1, true)" [disabled]="busy || editorOpen || !canAdvance(step.key)">
               <span>{{ step.key === 'user' ? 'Review' : 'Next' }}</span>
               <mat-icon iconPositionEnd aria-hidden="true">arrow_forward</mat-icon>
             </button>
           }
         </div>
       </header>
-      <app-wizard-progress [steps]="progressSteps" [currentIndex]="stepIndex" label="Setup progress" />
+      <app-wizard-progress [steps]="progressSteps" [currentIndex]="stepIndex" label="Setup progress"
+        [reachableThrough]="lastReachableStep" [locked]="busy || !!options.pending"
+        [backOnly]="editorOpen" (stepSelected)="goTo($event)" />
     </div>
 
     @if (isReview) {

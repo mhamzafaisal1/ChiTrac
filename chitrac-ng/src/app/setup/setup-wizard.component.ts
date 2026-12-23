@@ -50,6 +50,12 @@ export class SetupWizardComponent implements OnInit {
   protected error = '';
   protected busy = false;
   protected stepIndex = 0;
+  private furthestStep = 0;
+
+  protected get lastReachableStep(): number {
+    const invalid = this.steps.findIndex(step => !this.canAdvance(step.key));
+    return invalid < 0 ? this.furthestStep : Math.min(this.furthestStep, invalid);
+  }
   protected editorOpen = false;
   private readonly shiftSettings = viewChild(ShiftSettingsComponent);
 
@@ -96,8 +102,10 @@ export class SetupWizardComponent implements OnInit {
     this.canceled.emit();
   }
 
-  protected goTo(index: number): void {
-    if (this.busy || this.options?.pending) return;
+  protected goTo(index: number, advance = false): void {
+    if (this.busy || this.options?.pending || index === this.stepIndex || index < 0 || index > this.steps.length) return;
+    if (index > this.lastReachableStep &&
+        !(advance && index === this.stepIndex + 1 && this.steps.slice(0, index).every(step => this.canAdvance(step.key)))) return;
     if (this.editorOpen) {
       if (index >= this.stepIndex) return;
       this.shiftSettings()?.cancelEditor();
@@ -105,6 +113,7 @@ export class SetupWizardComponent implements OnInit {
     }
     this.error = '';
     this.stepIndex = index;
+    this.furthestStep = Math.max(this.furthestStep, index);
     requestAnimationFrame(() => document.getElementById('wizard-title')?.focus());
   }
 

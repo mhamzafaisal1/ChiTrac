@@ -16,6 +16,7 @@
 }
 
 .progress-step {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -25,6 +26,25 @@
   border-radius: 6px;
   color: #cbd5e1;
   font-weight: 550;
+
+  button {
+    font: inherit;
+    color: inherit;
+    padding: 0;
+    border: 0;
+    background: transparent;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 6px;
+    }
+
+    &:enabled { cursor: pointer; }
+    &:enabled:hover::after { background: color-mix(in srgb, currentColor 10%, transparent); }
+    &:focus-visible::after { outline: 2px solid currentColor; }
+  }
 
   &[aria-current='step'] {
     background: rgba(56, 189, 248, 0.16);
