@@ -45,6 +45,28 @@ describe('Daily chart layout picker', () => {
     fixture.detectChanges();
   }
 
+  it('keeps the phone choices side by side and the chart lists stacked in a short dialog', () => {
+    expect(fixture.nativeElement.querySelector('.phone-layout')).toBeNull();
+    data.phoneLayout = true;
+    fixture.destroy();
+    fixture = TestBed.createComponent(SummaryCardVisibilityDialogComponent);
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('.visibility-dialog');
+    dialog.style.width = '300px';
+    dialog.style.height = '288px';
+    const [first, second] = dialog.querySelectorAll('.layout-options label');
+    expect(getComputedStyle(dialog.querySelector('legend')).float).toBe('none');
+    expect(first.offsetTop).toBe(second.offsetTop);
+    expect(second.offsetLeft).toBeGreaterThan(first.offsetLeft);
+    const [shown, hidden] = dialog.querySelectorAll('.list-panel');
+    expect(shown.clientHeight).toBeGreaterThan(90);
+    expect(hidden.offsetTop).toBeGreaterThan(shown.offsetTop + shown.clientHeight);
+    const content = dialog.querySelector('mat-dialog-content');
+    expect(content.scrollHeight).toBeGreaterThan(content.clientHeight);
+    expect(getComputedStyle(content).overflowY).toBe('auto');
+    expect(content.scrollWidth).toBeLessThanOrEqual(content.clientWidth);
+  });
+
   it('requires the user to select exactly four after switching from six, without silently hiding charts', () => {
     choose('2x2');
     expect(component.showCards.length).toBe(6);

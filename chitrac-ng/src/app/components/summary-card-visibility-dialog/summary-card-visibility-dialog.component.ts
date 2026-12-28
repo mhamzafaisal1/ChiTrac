@@ -29,6 +29,7 @@ export interface SummaryCardVisibilityDialogData {
   emptyShownText?: string;
   emptyHiddenText?: string;
   compactCards?: boolean;
+  phoneLayout?: boolean;
   sortHiddenByLabel?: boolean;
   maxVisible?: number;
   allowTemporaryOverLimit?: boolean;
@@ -65,6 +66,7 @@ export class SummaryCardVisibilityDialogComponent {
   emptyShownText = 'No infoboxes shown';
   emptyHiddenText = 'No infoboxes hidden';
   compactCards = false;
+  readonly phoneLayout: boolean;
   sortHiddenByLabel = false;
   maxVisible: number | null = null;
   allowTemporaryOverLimit = false;
@@ -92,6 +94,7 @@ export class SummaryCardVisibilityDialogComponent {
     this.emptyShownText = data.emptyShownText || this.emptyShownText;
     this.emptyHiddenText = data.emptyHiddenText || this.emptyHiddenText;
     this.compactCards = data.compactCards === true;
+    this.phoneLayout = data.phoneLayout === true;
     this.sortHiddenByLabel = data.sortHiddenByLabel === true;
     this.maxVisible = typeof data.maxVisible === 'number' ? data.maxVisible : null;
     this.allowTemporaryOverLimit = data.allowTemporaryOverLimit === true;

@@ -148,6 +148,32 @@ describe('Dashboard chart header controls', () => {
   });
   afterEach(() => fixture.destroy());
 
+  for (const [width, height] of [[390, 844], [844, 390], [1024, 768]]) {
+    it(`uses phone stacking on the short screen axis at ${width} × ${height}`, () => {
+      spyOnProperty(window, 'screen').and.returnValue({ width, height } as Screen);
+      fixture.destroy();
+      fixture = TestBed.createComponent(DailyDashboardComponent);
+      fixture.detectChanges();
+      const phone = Math.min(width, height) < 600;
+      expect(fixture.nativeElement.classList.contains('phone')).toBe(phone);
+      if (phone) {
+        const grid = fixture.nativeElement.querySelector('.charts-grid');
+        expect(getComputedStyle(grid).gridTemplateColumns.split(' ').length).toBe(1);
+        // A chart can still have its previous aspect ratio during rotation.
+        const chart = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        chart.setAttribute('viewBox', '0 0 390 360');
+        chart.style.width = '100%';
+        const tile = grid.querySelector('.chart-shell');
+        tile.replaceChildren(chart);
+        for (const nextWidth of [390, 844, 390, 844]) {
+          grid.style.width = nextWidth + 'px';
+          expect(tile.offsetWidth).toBe(nextWidth);
+          expect(tile.offsetHeight).toBe(400);
+        }
+      }
+    });
+  }
+
   it('renders no chart shells until the saved four-chart layout arrives', () => {
     const settings = TestBed.inject(SettingsService) as any;
     const library = new Subject<any>();

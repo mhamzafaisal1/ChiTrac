@@ -1,5 +1,5 @@
 import { FullScreenLoaderComponent } from '../components/full-screen-loader/full-screen-loader.component';
-import { dashboardDefault } from '../services/dashboard-default';
+import { dashboardDefault, isDashboardPhone } from '../services/dashboard-default';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { A11yModule } from '@angular/cdk/a11y';
 import { CommonModule } from '@angular/common';
@@ -51,6 +51,7 @@ interface DailyDashboardLayoutSnapshot {
 
 @Component({
   selector: 'app-daily-dashboard',
+  host: { '[class.phone]': 'phone' },
   standalone: true,
   imports: [
     CommonModule,
@@ -74,6 +75,7 @@ interface DailyDashboardLayoutSnapshot {
   styleUrl: './daily-dashboard.component.scss'
 })
 export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit {
+  readonly phone = isDashboardPhone();
   private readonly theme = inject(ThemeService);
   @ViewChild('chartsGrid') chartsGrid!: ElementRef<HTMLElement>;
   @ViewChild(DailyCountByItemChartComponent) itemChart!: DailyCountByItemChartComponent;
@@ -299,6 +301,7 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
       autoFocus: false,
       data: {
         title: 'Edit Layout',
+        phoneLayout: this.phone,
         description: 'Drag charts to reorder or move between Shown and Hidden, or use the arrows. Show exactly the number required by the layout.',
         showLabel: 'Shown',
         hideLabel: 'Hidden',

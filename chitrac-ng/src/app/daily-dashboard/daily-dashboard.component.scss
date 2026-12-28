@@ -186,13 +186,13 @@
   }
 }
 
-@media (max-width: 768px) {
+@mixin stacked-charts($row-height: auto) {
   .charts-grid {
-    grid-template-columns: 1fr;
-    grid-auto-rows: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: $row-height;
   }
 
-  .chart-shell {
+  .charts-grid .chart-shell {
     border-right: none;
     height: auto;
     min-height: 400px;
@@ -202,6 +202,17 @@
   .chart-shell:nth-child(-n+3) {
     border-bottom: 1px solid rgba(0, 0, 0, 0.1);
   }
+}
+
+@media (max-width: 768px) {
+  @include stacked-charts;
+}
+
+// A landscape phone can be wider than the tablet breakpoint.
+:host(.phone) {
+  // Size the row before measuring the chart so the previous SVG aspect
+  // ratio cannot stretch the next layout when the phone rotates.
+  @include stacked-charts(400px);
 }
 
 .dark-mode {
