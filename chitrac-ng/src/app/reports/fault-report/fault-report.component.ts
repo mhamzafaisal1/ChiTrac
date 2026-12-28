@@ -5,6 +5,9 @@ import { HttpClientModule } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { ConfigurationService } from '../../configuration.service';
 import { loadPdfTools } from '../../shared/utils/pdf-tools';
 
 import { DailyDashboardService } from '../../services/daily-dashboard.service';
@@ -14,6 +17,12 @@ import { formatDurationParts } from '../../shared/utils/duration-format';
 import { toDateTimeLocalInput } from '../../shared/utils/date-input';
 import { ThemeService } from '../../services/theme.service';
 import { Subscription } from 'rxjs';
+
+interface MachineOption {
+  id: number;
+  label: string;
+}
+
 interface FaultDetailRow {
   Timestamp: string;
   Machine: string;
@@ -46,6 +55,8 @@ interface FaultReportGroup {
     FormsModule,
     MatButtonModule,
     MatIconModule,
+    MatSelectModule,
+    MatSlideToggleModule,
     TimeframePickerComponent,
   ],
   templateUrl: './fault-report.component.html',
@@ -53,6 +64,13 @@ interface FaultReportGroup {
 })
 export class FaultReportComponent implements OnInit, OnDestroy {
   private readonly theme = inject(ThemeService);
+  private readonly configuration = inject(ConfigurationService);
+  machineFilterEnabled = false;
+  machines: MachineOption[] = [];
+  selectedMachine: MachineOption | null = null;
+  machineMessage = '';
+  reportMessage = '';
+  private machineRequest?: Subscription;
   startTime = '';
   endTime = '';
   selectedShiftId: string | null = null;
@@ -83,7 +101,38 @@ export class FaultReportComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.machineRequest?.unsubscribe();
     this.themeSubscription?.unsubscribe();
+  }
+
+  toggleMachineFilter(enabled: boolean): void {
+    this.machineFilterEnabled = enabled;
+    this.selectMachine(null);
+    this.machineRequest?.unsubscribe();
+    if (!enabled) return;
+
+    this.machines = [];
+    this.machineMessage = 'Loading machines…';
+    this.machineRequest = this.configuration.getMachineConfigs().subscribe({
+      next: machines => {
+        this.machines = machines
+          .filter(machine => Number.isSafeInteger(Number(machine.id)) && Number(machine.id) > 0)
+          .map(machine => ({
+            id: Number(machine.id),
+            label: `${machine.name?.trim() || 'Machine'} (${machine.id})`,
+          }))
+          .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+        this.machineMessage = this.machines.length ? '' : 'No machines are configured.';
+      },
+      error: () => { this.machineMessage = 'Could not load machines. Turn the filter off and on to retry.'; },
+    });
+  }
+
+  selectMachine(machine: MachineOption | null): void {
+    this.selectedMachine = machine;
+    this.reportGroups = [];
+    this.expandedGroupKeys.clear();
+    this.reportMessage = '';
   }
 
   detectTheme(): void {
@@ -101,24 +150,27 @@ export class FaultReportComponent implements OnInit, OnDestroy {
   }
 
   fetchFaultReport(): void {
-    if (this.isLoading) return;
+    if (this.isLoading || (this.machineFilterEnabled && !this.selectedMachine)) return;
     if (!this.startTime || !this.endTime) return;
 
     this.isLoading = true;
+    this.reportMessage = '';
     this.isDownloading = false;
     this.isDownloadingCsv = false;
     const formattedStart = new Date(this.startTime).toISOString();
     const formattedEnd = new Date(this.endTime).toISOString();
 
     this.dailyDashboardService
-      .getFaultReportSummary(formattedStart, formattedEnd, this.selectedShiftId)
+      .getFaultReportSummary(formattedStart, formattedEnd, this.selectedShiftId, this.selectedMachine?.id)
       .subscribe({
         next: (data: { context: any; summaries: any[] }) => {
           this.processReportData(data.summaries ?? []);
+          if (!this.reportGroups.length) this.reportMessage = 'No faults found for the selected filters.';
           this.isLoading = false;
         },
         error: (err: any) => {
           console.error('Error fetching fault report:', err);
+          this.reportMessage = 'Could not load the fault report. Please try again.';
           this.reportGroups = [];
           this.expandedGroupKeys.clear();
           this.isLoading = false;
@@ -249,6 +301,10 @@ export class FaultReportComponent implements OnInit, OnDestroy {
       doc.text('FAULT REPORT', margin, margin);
       doc.setFontSize(10);
       doc.text(`${this.startTime} to ${this.endTime}`, margin, margin + 18);
+      const machineLines = this.selectedMachine
+        ? doc.splitTextToSize(`Machine: ${this.selectedMachine.label}`, doc.internal.pageSize.getWidth() - 2 * margin)
+        : [];
+      if (machineLines.length) doc.text(machineLines, margin, margin + 33);
 
       const body: string[][] = [];
       for (const group of this.reportGroups) {
@@ -275,7 +331,7 @@ export class FaultReportComponent implements OnInit, OnDestroy {
       autoTable(doc, {
         head: [['Row Type', 'Fault', 'Count', 'Duration', 'Timestamp', 'Machine']],
         body,
-        startY: margin + 42,
+        startY: margin + 42 + machineLines.length * 12,
         margin: { left: margin, right: margin },
         styles: { fontSize: 8, cellPadding: 3 },
         headStyles: { fillColor: [22, 160, 133], textColor: 255 },

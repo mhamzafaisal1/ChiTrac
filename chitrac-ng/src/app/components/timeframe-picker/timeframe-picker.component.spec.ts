@@ -203,6 +203,9 @@ describe('Report timeframe query parameters', () => {
     reports.getOperatorReport('start', 'end', undefined, 'shift-one');
     reports.getItemReport('start', 'end', 'shift-one');
     daily.getFaultReportSummary('start', 'end', 'shift-one');
+    expect(get.calls.mostRecent().args[1].params.has('serial')).toBeFalse();
+    daily.getFaultReportSummary('start', 'end', 'shift-one', 90001);
+    expect(get.calls.mostRecent().args[1].params.get('serial')).toBe('90001');
     for (const call of get.calls.allArgs()) {
       const params = call[1].params;
       expect(params.get ? params.get('shiftId') : params.shiftId).toBe('shift-one');

@@ -186,9 +186,10 @@ getItemsSummary(start: string, end: string, serial?: number, shiftId?: string | 
     return this.http.get<{ context: any; summaries: any[] }>(`${this.downtimeApiUrl}/analytics/summary`, { params });
   }
 
-  getFaultReportSummary(start: string, end: string, shiftId?: string | null): Observable<{ context: any; summaries: any[] }> {
+  getFaultReportSummary(start: string, end: string, shiftId?: string | null, serial?: number): Observable<{ context: any; summaries: any[] }> {
     let params = new HttpParams().set('start', start).set('end', end);
     if (shiftId) params = params.set('shiftId', shiftId);
+    if (serial != null) params = params.set('serial', serial);
     return this.http.get<{ context: any; summaries: any[] }>(`${this.faultApiUrl}/analytics/fault-report-summary`, { params });
   }
 

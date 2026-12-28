@@ -36,6 +36,7 @@ export class TimeframePickerComponent implements OnInit, OnChanges, OnDestroy {
   @Input() shiftId: string | null = null;
   @Input() mode: TimeframePickerMode = 'custom';
   @Input() disabled = false;
+  @Input() confirmDisabled = false;
   @Input() confirmLabel = 'Confirm';
   @Input() showShiftFilter = true;
   @Input() shifts: ShiftListItem[] | null = null;
@@ -154,7 +155,7 @@ export class TimeframePickerComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   confirm(): void {
-    if (this.disabled || this.isFutureTimeframe) return;
+    if (this.disabled || this.confirmDisabled || this.isFutureTimeframe) return;
     if (this.pickerMode === 'today' && !this.pickerShiftId) this.pickerEnd = new Date();
     if (!this.valid) return;
     this.confirmed.emit({ start: new Date(this.pickerStart!), end: new Date(this.pickerEnd!), shiftId: this.pickerShiftId, mode: this.pickerMode });

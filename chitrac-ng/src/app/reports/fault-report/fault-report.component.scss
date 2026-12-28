@@ -1,3 +1,15 @@
+.machine-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+
+  mat-form-field {
+    width: min(100%, 22rem);
+    min-width: 0;
+  }
+}
+
 .controls > app-timeframe-picker {
   flex: 0 0 100%;
   grid-column: 1 / -1;
@@ -54,7 +66,7 @@
 }
 
 .table-container {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
   // Let the header's column minimums size all rows, including their backgrounds and dividers.

@@ -8,8 +8,29 @@
       [shiftId]="selectedShiftId"
       [mode]="timeframeMode"
       [disabled]="isLoading"
+      [confirmDisabled]="machineFilterEnabled && !selectedMachine"
       (confirmed)="applyTimeframe($event)"
-    ></app-timeframe-picker>
+    >
+      <div timeframeFilters class="machine-filter">
+        <mat-slide-toggle [checked]="machineFilterEnabled" [disabled]="isLoading"
+          (change)="toggleMachineFilter($event.checked)">Filter by Machine</mat-slide-toggle>
+        @if (machineFilterEnabled) {
+          @if (machineMessage) {
+            <span role="status">{{ machineMessage }}</span>
+          } @else {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Machine</mat-label>
+              <mat-select required [value]="selectedMachine" [disabled]="isLoading"
+                (selectionChange)="selectMachine($event.value)">
+                @for (machine of machines; track machine.id) {
+                  <mat-option [value]="machine">{{ machine.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
+        }
+      </div>
+    </app-timeframe-picker>
 
     <div class="button-group">
       <button
@@ -33,6 +54,7 @@
     </div>
   </div>
 
+  <p *ngIf="reportMessage" role="status">{{ reportMessage }}</p>
   <div class="table-container" *ngIf="reportGroups.length">
     <div class="summary-header report-grid" role="row">
       <button

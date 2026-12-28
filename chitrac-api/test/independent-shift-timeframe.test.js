@@ -125,3 +125,32 @@ test('fault reports count one occurrence once while clipping its duration across
   assert.equal(response.summaries[0].count, 1);
   assert.equal(response.summaries[0].totalDurationSeconds, 12 * 3600);
 });
+
+test('fault report validates the machine and scopes sessions before shift aggregation', async () => {
+  const selected = shift();
+  const query = { shiftId: String(selected._id), start: date('2026-01-05').toISOString(), end: date('2026-01-07').toISOString() };
+  const matches = [];
+  const db = { collection: () => ({ aggregate(pipeline) {
+    matches.push(pipeline[0].$match.$and);
+    return { toArray: async () => [] };
+  } }) };
+  const router = require('../controllers/fault')({ db, logger: console });
+  const handler = router.stack.find(layer => layer.route?.path === '/analytics/fault-report-summary').route.stack.at(-1).handle;
+  async function request(serial) {
+    let status = 200;
+    await handler({ reportShift: selected, query: { ...query, serial } },
+      { json() {}, status(code) { status = code; return this; } });
+    return status;
+  }
+  for (const serial of ['', '0', '-1', '1.5', '12x', ['12'], '9007199254740992']) {
+    assert.equal(await request(serial), 400);
+  }
+  assert.equal(matches.length, 0);
+  assert.equal(await request(undefined), 200);
+  assert.equal(await request('12'), 200);
+  const filter = { $or: [
+    { 'machine.serial': { $in: [12, '12'] } },
+    { 'machine.serial': null, 'machine.id': { $in: [12, '12'] } },
+  ] };
+  assert.deepEqual(matches[1], [...matches[0].slice(0, 3), filter, matches[0][3]]);
+});

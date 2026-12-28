@@ -1,4 +1,9 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
+import { MatSlideToggleHarness } from '@angular/material/slide-toggle/testing';
+import { ConfigurationService } from '../../configuration.service';
+import { loadPdfTools } from '../../shared/utils/pdf-tools';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of } from 'rxjs';
 import { FaultReportComponent } from './fault-report.component';
@@ -22,7 +27,12 @@ describe('Fault report', () => {
     TestBed.configureTestingModule({
       imports: [FaultReportComponent],
       providers: [provideNoopAnimations(),
-        { provide: DailyDashboardService, useValue: {} },
+        { provide: ConfigurationService, useValue: { getMachineConfigs: () => of([
+          { id: 2, name: 'Zeta' }, { id: 1, name: 'Alpha', active: false },
+        ]) } },
+        { provide: DailyDashboardService, useValue: {
+          getFaultReportSummary: jasmine.createSpy().and.returnValue(of({ summaries: [] })),
+        } },
         { provide: ShiftService, useValue: { getActiveShifts: () => of({ shifts: [] }) } }],
     });
     fixture = TestBed.createComponent(FaultReportComponent);
@@ -32,6 +42,60 @@ describe('Fault report', () => {
   afterEach(async () => {
     await fixture.whenStable();
     fixture.destroy();
+  });
+
+  it('requires a machine when enabled and clears stale results when the filter changes', async () => {
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const toggle = await loader.getHarness(MatSlideToggleHarness);
+    const generate = fixture.nativeElement.querySelector('.picker-actions button');
+    const request = TestBed.inject(DailyDashboardService).getFaultReportSummary as jasmine.Spy;
+    expect(await toggle.isChecked()).toBeFalse();
+    show({ code: 11, faults: [fault('Zeta', 2)] });
+    await toggle.check();
+    expect(component.reportGroups).toEqual([]);
+    expect(generate.disabled).toBeTrue();
+    const select = await loader.getHarness(MatSelectHarness);
+    await select.open();
+    expect(await Promise.all((await select.getOptions()).map(option => option.getText())))
+      .toEqual(['Alpha (1)', 'Zeta (2)']);
+    await select.clickOptions({ text: 'Alpha (1)' });
+    expect(generate.disabled).toBeFalse();
+    generate.click();
+    fixture.detectChanges();
+    expect(request.calls.mostRecent().args[3]).toBe(1);
+    expect(fixture.nativeElement.textContent).toContain('No faults found');
+    await toggle.uncheck();
+    expect(fixture.nativeElement.textContent).not.toContain('No faults found');
+    generate.click();
+    expect(request.calls.mostRecent().args[3]).toBeUndefined();
+  });
+
+  it('exports the filtered summary and details with the selected machine in the PDF heading', async () => {
+    component.toggleMachineFilter(true);
+    component.selectMachine(component.machines[0]);
+    show({ code: 11, name: 'Jam', count: 1, faults: [fault('Alpha', 1)] });
+
+    const tools = await loadPdfTools();
+    const doc = new tools.jsPDF({ unit: 'pt' });
+    spyOn(tools, 'jsPDF').and.returnValue(doc);
+    const save = spyOn(doc, 'save');
+    await component.downloadPdf();
+    expect(save).toHaveBeenCalled();
+    const pdf = doc.output();
+    expect(pdf).toContain('Machine: Alpha');
+    expect(pdf).toContain('Jam');
+    expect(pdf).not.toContain('Zeta');
+
+    const url = spyOn(URL, 'createObjectURL').and.returnValue('blob:csv-test');
+    spyOn(HTMLAnchorElement.prototype, 'click');
+    fakeAsync(() => {
+      component.downloadCsv();
+      tick(100);
+    })();
+    const csv = await (url.calls.mostRecent().args[0] as Blob).text();
+    expect(csv).toContain('"Summary","Jam (Code: 11)","1"');
+    expect(csv).toContain('"Alpha"');
+    expect(csv).not.toContain('Zeta');
   });
 
   it('keeps the header, row background and divider across the scrolled duration column', () => {

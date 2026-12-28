@@ -336,7 +336,7 @@ module.exports = function faultHistoryRoute(server) {
   });
 
   /**
-   * Fault report: summary across all machines, grouped by fault code.
+   * Fault report: summary grouped by fault code, optionally scoped to a machine.
    * Uses session-machine collection (fault rows filtered by type).
    * Query params: start, end (required).
    */
@@ -347,6 +347,19 @@ module.exports = function faultHistoryRoute(server) {
       const endDate = new Date(end);
 
       const match = buildFaultSessionMatch(startDate, endDate);
+      const { serial } = req.query;
+      if (serial !== undefined) {
+        const machineId = Number(serial);
+        if (typeof serial !== "string" || !/^\d+$/.test(serial) || !Number.isSafeInteger(machineId) || machineId <= 0) {
+          return res.status(400).json({ error: "serial must be a positive integer" });
+        }
+        // Match the same identifier displayed in the details, including older sessions.
+        const ids = [machineId, String(machineId)];
+        match.$and.push({ $or: [
+          { "machine.serial": { $in: ids } },
+          { "machine.serial": null, "machine.id": { $in: ids } },
+        ] });
+      }
       const windows = req.reportShift ? buildShiftScopedSessionWindows(req.reportShift, startDate, endDate) : null;
       if (windows) match.$and.push(sessionShiftFilter(req.query.shiftId, { includeUntagged: true }));
 
