@@ -156,7 +156,21 @@ describe('Dashboard chart header controls', () => {
       fixture.detectChanges();
       const phone = Math.min(width, height) < 600;
       expect(fixture.nativeElement.classList.contains('phone')).toBe(phone);
+      const shell = fixture.nativeElement.querySelector('.chart-shell');
+      expect(shell.getAttribute('role')).toBe(phone ? 'group' : 'button');
+      expect(shell.tabIndex).toBe(phone ? -1 : 0);
+      expect(shell.hasAttribute('aria-haspopup')).toBe(!phone);
+      expect(shell.getAttribute('aria-label').startsWith('Enlarge ')).toBe(!phone);
       if (phone) {
+        const open = jasmine.createSpy('open');
+        (TestBed.inject(MatDialog) as any).open = open;
+        shell.click();
+        for (const key of ['Enter', ' ']) {
+          const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+          shell.dispatchEvent(event);
+          expect(event.defaultPrevented).toBeFalse();
+        }
+        expect(open).not.toHaveBeenCalled();
         const grid = fixture.nativeElement.querySelector('.charts-grid');
         expect(getComputedStyle(grid).gridTemplateColumns.split(' ').length).toBe(1);
         // A chart can still have its previous aspect ratio during rotation.

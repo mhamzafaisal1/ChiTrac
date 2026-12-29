@@ -61,7 +61,7 @@
 }
 
 .chart-shell {
-  cursor: pointer;
+  &[role='button'] { cursor: pointer; }
 
   &:focus {
     outline: none;

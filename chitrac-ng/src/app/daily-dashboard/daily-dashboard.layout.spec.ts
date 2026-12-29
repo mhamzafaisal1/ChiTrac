@@ -48,6 +48,8 @@ describe('Daily chart layout picker', () => {
   it('keeps the phone choices side by side and the chart lists stacked in a short dialog', () => {
     expect(fixture.nativeElement.querySelector('.phone-layout')).toBeNull();
     data.phoneLayout = true;
+    data.compactCards = true;
+    data.visibility = { 'chart-5': false, 'chart-6': false };
     fixture.destroy();
     fixture = TestBed.createComponent(SummaryCardVisibilityDialogComponent);
     fixture.detectChanges();
@@ -59,7 +61,11 @@ describe('Daily chart layout picker', () => {
     expect(first.offsetTop).toBe(second.offsetTop);
     expect(second.offsetLeft).toBeGreaterThan(first.offsetLeft);
     const [shown, hidden] = dialog.querySelectorAll('.list-panel');
-    expect(shown.clientHeight).toBeGreaterThan(90);
+    for (const panel of [shown, hidden]) {
+      const list = panel.querySelector('.card-drop-list');
+      const secondCard = list.querySelectorAll('.infobox-row')[1];
+      expect(secondCard.getBoundingClientRect().bottom).toBeLessThanOrEqual(list.getBoundingClientRect().bottom);
+    }
     expect(hidden.offsetTop).toBeGreaterThan(shown.offsetTop + shown.clientHeight);
     const content = dialog.querySelector('mat-dialog-content');
     expect(content.scrollHeight).toBeGreaterThan(content.clientHeight);

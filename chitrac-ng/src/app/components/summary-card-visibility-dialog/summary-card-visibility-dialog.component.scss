@@ -407,9 +407,11 @@ mat-dialog-content {
 
   .limit-message { margin: 0.25rem 0; }
 
-  // Keep a full chart row accessible in each list even on short screens.
-  .list-grid { min-height: calc(14rem + 56px); }
+  // Reserve two compact cards plus the heading in each panel, with room
+  // between panels for the transfer buttons. The dialog body can scroll.
+  .list-grid { min-height: calc(21rem + 56px); }
   .list-panel { padding: 0.5rem; }
+  .infobox-row { display: block; }
   .card-drop-list { overscroll-behavior-y: auto; }
 
   mat-dialog-actions {

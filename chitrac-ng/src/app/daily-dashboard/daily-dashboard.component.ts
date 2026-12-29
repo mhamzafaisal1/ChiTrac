@@ -227,8 +227,13 @@ export class DailyDashboardComponent implements OnInit, OnDestroy, AfterViewInit
     this.scheduleChartDimensionUpdate();
   }
 
-  openChartDetail(tile: DailyChartTile): void {
-    if (this.layoutEditing || this.chartDetailRef || !DAILY_CHART_COMPONENTS[tile.id]) return;
+  get canExpandCharts(): boolean {
+    return !this.phone && !this.layoutEditing;
+  }
+
+  openChartDetail(tile: DailyChartTile, event?: Event): void {
+    if (!this.canExpandCharts || this.chartDetailRef || !DAILY_CHART_COMPONENTS[tile.id]) return;
+    event?.preventDefault();
     this.expandedTile = tile;
     const state = new BehaviorSubject(this.getChartDetailState(tile));
     this.chartDetailState = state;

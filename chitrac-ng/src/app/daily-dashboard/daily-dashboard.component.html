@@ -25,13 +25,13 @@
         *ngFor="let tile of (layoutReady ? visibleChartTiles : []); trackBy: trackTile"
         cdkDrag
         [cdkDragDisabled]="!layoutEditing"
-        [attr.role]="layoutEditing ? null : 'button'"
-        [attr.tabindex]="layoutEditing ? null : 0"
-        [attr.aria-label]="'Enlarge ' + tile.title"
-        [attr.aria-haspopup]="layoutEditing ? null : 'dialog'"
+        [attr.role]="canExpandCharts ? 'button' : 'group'"
+        [attr.tabindex]="canExpandCharts ? 0 : null"
+        [attr.aria-label]="canExpandCharts ? 'Enlarge ' + tile.title : tile.title"
+        [attr.aria-haspopup]="canExpandCharts ? 'dialog' : null"
         (click)="openChartDetail(tile)"
         (keydown.enter)="openChartDetail(tile)"
-        (keydown.space)="$event.preventDefault(); openChartDetail(tile)"
+        (keydown.space)="openChartDetail(tile, $event)"
       >
         <button
           class="chart-drag-handle"
