@@ -645,6 +645,9 @@ function constructor(server) {
       const rawName = nameDoc?.operatorName;
       const operatorName = formatHumanName(rawName, `Operator ${opId}`);
       if (dailyEfficiency?.operator) dailyEfficiency.operator.name = operatorName;
+      if (operatorTimeline?.operator && rawName) {
+        operatorTimeline.operator.name = formatHumanName(rawName, operatorTimeline.operator.name);
+      }
 
       const transformedItemSummary = itemSummary.sessions.flatMap((session) => {
         if (!Array.isArray(session.items) || !session.items.length) return [];

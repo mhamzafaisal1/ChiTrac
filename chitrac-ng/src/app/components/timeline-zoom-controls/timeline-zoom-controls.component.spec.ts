@@ -40,6 +40,34 @@ for (const chart of [MachineTimelineChartComponent, OperatorTimelineChartCompone
 
     afterEach(() => fixture.destroy());
 
+    if (chart === OperatorTimelineChartComponent) {
+      it('keeps the operator heading beside the controls at phone and desktop widths', fakeAsync(() => {
+        fixture.componentRef.setInput('timelineData', { ...payload(), operator: { id: 7, name: 'Sam Lee' } });
+        for (const width of [320, 768, 1200]) {
+          const host = fixture.nativeElement;
+          host.style.width = width + 'px';
+          render();
+          const title = host.querySelector('h3');
+          const controls = host.querySelector('app-timeline-zoom-controls');
+          expect(title.textContent).toContain('Operator Timeline — Sam Lee');
+          expect(title.getBoundingClientRect().right).toBeLessThanOrEqual(controls.getBoundingClientRect().left);
+          expect(title.parentElement).toBe(controls.parentElement);
+          const icon = controls.querySelector('mat-icon').getBoundingClientRect();
+          const firstLineCenter = title.getBoundingClientRect().top + 12;
+          expect(Math.abs(firstLineCenter - (icon.top + icon.height / 2))).toBeLessThanOrEqual(1);
+          expect(icon.top - controls.parentElement.getBoundingClientRect().top).toBeGreaterThanOrEqual(8);
+          const labels = svg.querySelectorAll('.timeline-axis text');
+          const finalLabel = labels[labels.length - 1];
+          expect(finalLabel.getAttribute('text-anchor')).toBe('end');
+          expect(finalLabel.getBoundingClientRect().right).toBeLessThanOrEqual(svg.getBoundingClientRect().right);
+          expect(svg.textContent).not.toContain('Operator Timeline');
+        }
+        fixture.componentRef.setInput('timelineData', { ...payload(), operator: { id: 7 } });
+        render();
+        expect(fixture.nativeElement.querySelector('h3').textContent).toContain('Operator 7');
+      }));
+    }
+
     it('zooms about the visible center and restores the complete range', fakeAsync(() => {
       expect(buttons()[1].disabled).toBeTrue();
       expect(buttons()[2].disabled).toBeTrue();

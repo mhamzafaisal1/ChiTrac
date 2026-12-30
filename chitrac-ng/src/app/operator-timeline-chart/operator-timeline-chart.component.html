@@ -7,8 +7,11 @@
   </div>
 
   <div class="timeline-content" *ngIf="hasInitialData">
-    <app-timeline-zoom-controls [canZoomIn]="canZoomIn" [canZoomOut]="canZoomOut"
-      (zoomIn)="zoomBy(2)" (zoomOut)="zoomBy(0.5)" (reset)="resetZoom()"></app-timeline-zoom-controls>
+    <div class="timeline-header">
+      <h3 *ngIf="!useExternalTitle">Operator Timeline<span *ngIf="operatorName"> — {{ operatorName }}</span></h3>
+      <app-timeline-zoom-controls class="header-controls" [canZoomIn]="canZoomIn" [canZoomOut]="canZoomOut"
+        (zoomIn)="zoomBy(2)" (zoomOut)="zoomBy(0.5)" (reset)="resetZoom()"></app-timeline-zoom-controls>
+    </div>
     <div class="timeline-chart-shell">
       <svg
         #timelineSvg
@@ -32,10 +35,6 @@
             ></rect>
           </clipPath>
         </defs>
-
-        <g class="timeline-title" *ngIf="!useExternalTitle">
-          <text [attr.x]="svgWidth / 2" y="24" text-anchor="middle">Operator Timeline</text>
-        </g>
 
         <g class="timeline-plot" [attr.clip-path]="'url(#' + clipPathId + ')'">
           <rect
@@ -101,14 +100,14 @@
             [attr.y1]="plotTop + innerHeight"
             [attr.y2]="plotTop + innerHeight"
           ></line>
-          <g *ngFor="let tick of ticks">
+          <g *ngFor="let tick of ticks; let last = last">
             <line
               [attr.x1]="tick.x"
               [attr.x2]="tick.x"
               [attr.y1]="plotTop + innerHeight"
               [attr.y2]="plotTop + innerHeight + 4"
             ></line>
-            <text [attr.x]="tick.x" [attr.y]="plotTop + innerHeight + 22" text-anchor="middle">
+            <text [attr.x]="tick.x" [attr.y]="plotTop + innerHeight + 22" [attr.text-anchor]="last ? 'end' : 'middle'">
               {{ tick.label }}
             </text>
           </g>

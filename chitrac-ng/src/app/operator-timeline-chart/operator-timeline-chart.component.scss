@@ -13,7 +13,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
@@ -44,9 +44,25 @@
   pointer-events: all;
 }
 
-.timeline-title text {
-  fill: var(--theme-color-on-surface-variant, #333);
-  font-size: 16px;
+.timeline-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0 0 8px;
+  text-align: left;
+}
+
+.header-controls {
+  margin-left: auto;
+}
+
+.timeline-header h3 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--theme-color-on-surface-variant, currentColor);
+  font-size: clamp(0.875rem, 2vw, 1rem);
+  line-height: 24px;
   font-weight: 600;
 }
 

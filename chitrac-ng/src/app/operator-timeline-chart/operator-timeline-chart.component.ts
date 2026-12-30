@@ -92,6 +92,8 @@ export class OperatorTimelineChartComponent implements AfterViewInit, OnChanges,
   @Input() preloadedData?: OperatorTimelinePayload | OperatorTimelineMachine[] | null;
   @Input() isModal = false;
   @Input() useExternalTitle = false;
+  @Input() operatorId?: string;
+  operatorName = '';
 
   @ViewChild('timelineSvg')
   set timelineSvg(ref: ElementRef<SVGSVGElement> | undefined) {
@@ -118,7 +120,7 @@ export class OperatorTimelineChartComponent implements AfterViewInit, OnChanges,
   svgWidth = 600;
   svgHeight = 360;
   plotLeft = 116;
-  plotRight = 16;
+  readonly plotRight = 32;
   plotTop = 18;
   plotBottom = 30;
   innerWidth = 468;
@@ -231,6 +233,8 @@ export class OperatorTimelineChartComponent implements AfterViewInit, OnChanges,
       ? this.visibleTimeScale.domain().map((date) => new Date(date))
       : null;
     const payload = this.normalizePayload(this.timelineData ?? this.preloadedData);
+    const id = payload.operator?.id ?? this.operatorId;
+    this.operatorName = payload.operator?.name?.trim() || (id != null ? `Operator ${id}` : '');
     const machines = payload.machines || [];
     const range = this.resolveRange(payload, machines);
 
@@ -244,8 +248,7 @@ export class OperatorTimelineChartComponent implements AfterViewInit, OnChanges,
       0
     );
     this.plotLeft = Math.min(170, Math.max(92, maxNameLength * 7 + 18));
-    this.plotRight = 16;
-    this.plotTop = this.useExternalTitle ? 20 : 48;
+    this.plotTop = 12;
     this.plotBottom = 44;
     this.innerWidth = Math.max(40, this.svgWidth - this.plotLeft - this.plotRight);
 
@@ -489,10 +492,11 @@ export class OperatorTimelineChartComponent implements AfterViewInit, OnChanges,
 
   private buildTicks(): TimelineTick[] {
     if (!this.rangeStart || !this.rangeEnd) return [];
-    const tickCount = this.svgWidth < 420 ? 3 : 5;
     const [visibleStart, visibleEnd] = this.visibleTimeScale.domain();
     const rangeMs = visibleEnd.getTime() - visibleStart.getTime();
     const includeDate = visibleStart.toDateString() !== visibleEnd.toDateString();
+    // Leave space for the right-aligned final label, especially across dates.
+    const tickCount = Math.max(2, Math.min(5, 1 + Math.floor(this.innerWidth / (includeDate ? 160 : 90))));
     return Array.from({ length: tickCount }, (_, index) => {
       const ratio = index / (tickCount - 1);
       const date = new Date(visibleStart.getTime() + (rangeMs * ratio));

@@ -22,6 +22,7 @@ const config = require('../modules/config');
 const { getValidCountsForOperator, processCountStatistics, groupCountsByItem, extractItemNamesFromCounts } = require('./count');
 const { fetchGroupedAnalyticsData } = require('./machineFunctions');
 const { loadActiveShifts, getShiftDayHourEnvelope, resolveShiftHourEnvelopeForDisplay } = require("./shiftElapsed");
+const { buildShiftScopedSessionWindows } = require("./shiftWindows");
 const {
   getLiveProductiveWindowMs,
   liveAvailabilityRatioFromMs,
@@ -2617,12 +2618,62 @@ async function buildOperatorFaultHistoryFromSessions(db, operatorId, start, end,
   };
 }
 
+function operatorTimelineStart(sessions, shifts, start, end) {
+  // Keep the real shift start for attendance checks, even when the requested
+  // range starts halfway through a shift or at midnight during a night shift.
+  const dayStart = DateTime.fromJSDate(start, { zone: SYSTEM_TIMEZONE }).startOf('day');
+  const lookback = dayStart.minus({ days: 1 }).toJSDate();
+  const windows = shifts.flatMap(shift => buildShiftScopedSessionWindows(shift, lookback, end))
+    .filter(shift => shift.end > start)
+    .sort((a, b) => a.start - b.start);
+  let firstActivity;
+  let firstShift;
+  for (const session of sessions) {
+    const range = operatorTimelineOverlap(session.timestamps?.start, session.timestamps?.end, start, end);
+    const status = operatorTimelineStatusFromSession(session);
+    if (!range || status.code < 0 || /^(idle|offline)$/i.test(status.label)) continue;
+    // An old session's end (or missing end) alone doesn't prove attendance.
+    // Look for actual events when the session predates a candidate shift.
+    const events = [session.counts, session.misfeeds, session.states];
+    if (range.start >= dayStart.toMillis() && (!firstActivity || range.clampedStart < firstActivity)) {
+      firstActivity = range.clampedStart;
+    }
+    for (const shift of windows) {
+      if (shift.start >= range.clampedEnd || (firstShift && shift.start >= firstShift)) break;
+      if (shift.end <= range.clampedStart) continue;
+      const earlyRun = status.key === 'running' && range.start < shift.start &&
+        DateTime.fromJSDate(range.start, { zone: SYSTEM_TIMEZONE }).hasSame(
+          DateTime.fromJSDate(shift.start, { zone: SYSTEM_TIMEZONE }), 'day');
+      const attended = range.start >= shift.start || earlyRun || events.some(list =>
+        Array.isArray(list) && list.some(event => {
+          const time = new Date(event?.timestamps?.create ?? event?.timestamp).getTime();
+          return time >= shift.start && time < shift.end && time < range.clampedEnd;
+        }));
+      if (attended) {
+        firstShift = shift.start;
+        break;
+      }
+    }
+    if (firstShift && firstShift === windows[0].start) break;
+    if (!firstShift && range.start < start) {
+      for (const list of events) {
+        if (!Array.isArray(list)) continue;
+        for (const event of list) {
+          const time = new Date(event?.timestamps?.create ?? event?.timestamp);
+          if (time >= start && time < range.clampedEnd && (!firstActivity || time < firstActivity)) firstActivity = time;
+        }
+      }
+    }
+  }
+  return firstShift ? new Date(Math.max(start, firstShift)) : firstActivity;
+}
+
 async function buildOperatorTimelineFromSessions(db, config, operatorId, start, end) {
   const opId = Number(operatorId);
-  const windowStart = new Date(start);
+  const requestedStart = new Date(start);
   const windowEnd = new Date(end);
   if (!opId || Number.isNaN(opId)) return { operator: null, machines: [], completedSessions: [], currentSessions: [] };
-  if (Number.isNaN(windowStart.getTime()) || Number.isNaN(windowEnd.getTime()) || windowStart >= windowEnd) {
+  if (Number.isNaN(requestedStart.getTime()) || Number.isNaN(windowEnd.getTime()) || requestedStart >= windowEnd) {
     return { operator: { id: opId, name: `Operator ${opId}` }, machines: [], completedSessions: [], currentSessions: [] };
   }
 
@@ -2631,7 +2682,7 @@ async function buildOperatorTimelineFromSessions(db, config, operatorId, start, 
       "operator.id": opId,
       "timestamps.start": { $lt: windowEnd },
       $or: [
-        { "timestamps.end": { $gt: windowStart } },
+        { "timestamps.end": { $gt: requestedStart } },
         { "timestamps.end": null },
         { "timestamps.end": { $exists: false } },
       ],
@@ -2648,12 +2699,18 @@ async function buildOperatorTimelineFromSessions(db, config, operatorId, start, 
       workTime: 1,
       totalTimeCredit: 1,
       totalCount: 1,
-      counts: 1,
+      'counts.timestamps.create': 1,
+      'counts.timestamp': 1,
+      'misfeeds.timestamps.create': 1,
+      'states.timestamps.create': 1,
       metrics: 1,
     })
     .sort({ "timestamps.start": 1 })
     .toArray();
 
+  const shifts = sessions.length ? await loadActiveShifts(db, { collectionName: config.shiftCollectionName }) : [];
+  const activityStart = operatorTimelineStart(sessions, shifts, requestedStart, windowEnd);
+  const windowStart = activityStart ?? requestedStart;
   const operatorName = formatHumanName(
     sessions.find((session) => session.operator?.name)?.operator?.name,
     `Operator ${opId}`
@@ -2662,7 +2719,9 @@ async function buildOperatorTimelineFromSessions(db, config, operatorId, start, 
   const completedSessions = [];
   const currentSessions = [];
 
-  for (const session of sessions) {
+  for (const session of activityStart ? sessions : []) {
+    const chunk = operatorTimelineChunkFromSession(session, windowStart, windowEnd);
+    if (!chunk) continue;
     const identity = operatorTimelineMachineIdentity(session);
     const key = String(identity.serial);
     if (!machineMap.has(key)) {
@@ -2672,9 +2731,6 @@ async function buildOperatorTimelineFromSessions(db, config, operatorId, start, 
         sessions: [],
       });
     }
-
-    const chunk = operatorTimelineChunkFromSession(session, windowStart, windowEnd);
-    if (!chunk) continue;
 
     machineMap.get(key).sessions.push(chunk);
     const cacheSession = {
