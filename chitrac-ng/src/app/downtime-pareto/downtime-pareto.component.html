@@ -1,12 +1,16 @@
+@if (showPageHeader && (isLoading || loadError)) {
+  <app-page-load-state [loading]="isLoading" [error]="loadError" label="Loading page…"
+                       (retry)="initializeTimeframe()" />
+} @else {
 <div class="pareto-page" [class.dark-mode]="isDarkTheme">
   <header class="page-header" *ngIf="showPageHeader">
     <div>
       <h1>Downtime Pareto</h1>
       <p>Select a downtime cause to see how much each machine contributed.</p>
     </div>
-    <button mat-stroked-button type="button" (click)="refreshData()" [disabled]="isLoading || !startTime || !endTime">
+    <button mat-stroked-button type="button" (click)="refreshData()" [disabled]="!startTime || !endTime">
       <mat-icon>refresh</mat-icon>
-      {{ isLoading ? 'Loading...' : 'Refresh' }}
+      Refresh
     </button>
   </header>
 
@@ -114,3 +118,4 @@
     </section>
   </ng-template>
 </div>
+}

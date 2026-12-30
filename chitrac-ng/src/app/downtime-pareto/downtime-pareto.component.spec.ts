@@ -190,8 +190,16 @@ describe('Standalone Downtime Pareto requests', () => {
       machineSerial, name: 'System_Paused', code: 0, count: 1, totalDurationSeconds: 120
     })) };
     fixture.detectChanges();
+    const expectLoading = () => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-full-screen-loader')?.textContent).toContain('Loading page');
+      expect(fixture.nativeElement.querySelector('.empty-state')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.summary-strip')).toBeNull();
+    };
+    expectLoading();
     request().flush(data);
     fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-full-screen-loader')).toBeNull();
     const button = fixture.nativeElement.querySelector('button.cause');
     button.click();
     fixture.detectChanges();
@@ -199,8 +207,12 @@ describe('Standalone Downtime Pareto requests', () => {
     expect(fixture.nativeElement.querySelectorAll('.machine').length).toBe(2);
     http.verify();
     component.refreshData();
+    expectLoading();
     request().flush(data);
     poll().subscribe();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-full-screen-loader')).toBeNull();
+    expect(fixture.nativeElement.querySelector('button.cause')).toBeTruthy();
     request().flush(data);
     expect(component.expanded.size).toBe(1);
     component.refreshData();
@@ -209,9 +221,21 @@ describe('Standalone Downtime Pareto requests', () => {
     confirm.next();
     expect(obsolete.cancelled).toBeTrue();
     expect(component.expanded.size).toBe(0);
+    expectLoading();
     request().flush(data);
     poll().subscribe();
     request().flush(data);
+    component.refreshData();
+    request().flush(null, { status: 500, statusText: 'Server error' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.empty-state')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeTruthy();
+    fixture.nativeElement.querySelector('[role="alert"] button').click();
+    expectLoading();
+    request().flush({ summaries: [] });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.empty-state').textContent).toContain('No downtime found');
+    expect(fixture.nativeElement.querySelector('app-full-screen-loader')).toBeNull();
     http.verify();
   });
 });

@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { of, Subject, Subscription } from 'rxjs';
 import { catchError, delay, takeUntil, tap } from 'rxjs/operators';
+import { PageLoadStateComponent } from '../components/page-load-state/page-load-state.component';
 import { DashboardTimeframeService } from '../services/dashboard-timeframe.service';
 import { DailyDashboardService } from '../services/daily-dashboard.service';
 import { DateTimeService } from '../services/date-time.service';
@@ -48,7 +49,7 @@ type ParetoRow = Cause & Ranked;
 @Component({
   selector: 'app-downtime-pareto',
   standalone: true,
-  imports: [CommonModule, MatButtonModule, MatIconModule],
+  imports: [CommonModule, MatButtonModule, MatIconModule, PageLoadStateComponent],
   templateUrl: './downtime-pareto.component.html',
   styleUrl: './downtime-pareto.component.scss',
 })
@@ -65,6 +66,7 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
   @Input() shiftId: string | null = null;
 
   isLoading = false;
+  loadError: string | null = null;
   isDarkTheme = false;
   rows: ParetoRow[] = [];
   totalDuration = 0;
@@ -130,7 +132,12 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
 
   fetchData(): void {
     this.request?.unsubscribe();
-    if (!this.startTime || !this.endTime) return;
+    if (!this.startTime || !this.endTime) {
+      this.isLoading = false;
+      this.loadError = 'Could not determine the downtime timeframe.';
+      return;
+    }
+    this.loadError = null;
     this.isLoading = true;
     this.request = this.loadParetoData().pipe(takeUntil(this.destroy$)).subscribe({
       next: (response) => {
@@ -139,6 +146,7 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
       },
       error: () => {
         this.clearRows();
+        this.loadError = 'Could not load downtime data.';
         this.isLoading = false;
       },
     });
@@ -351,7 +359,9 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
       });
   }
 
-  private initializeTimeframe(): void {
+  initializeTimeframe(): void {
+    this.isLoading = true;
+    this.loadError = null;
     if (this.dateTimeService.getConfirmed()) {
       this.syncTimeframeFromService();
       if (this.dateTimeService.getLiveMode()) {
@@ -387,7 +397,10 @@ export class DowntimeParetoComponent implements OnInit, OnChanges, OnDestroy {
       () => {
         this.updateLiveEndTime();
         return this.loadParetoData().pipe(
-          tap((response) => this.processRows(response?.summaries || [])),
+          tap((response) => {
+            this.processRows(response?.summaries || []);
+            this.loadError = null;
+          }),
           catchError((error) => {
             console.error('[DowntimePareto] Poll failed', error);
             return of(null);
