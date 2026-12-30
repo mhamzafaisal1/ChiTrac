@@ -49,7 +49,7 @@
       <span>Cause</span>
       <span>Duration</span>
       <span>Impact</span>
-      <span>Cumulative</span>
+      <span>Total</span>
     </div>
 
     <ng-template #metrics let-row>
@@ -91,7 +91,7 @@
         @if (expanded.has(row.key)) {
           <section class="breakdown" [attr.aria-label]="row.fault + ' by machine'">
             <div class="pareto-row subheader">
-              <span>Machine</span><span>Duration</span><span>Share of {{ row.fault }}</span><span>Cumulative</span>
+              <span>Machine</span><span>Duration</span><span>Share of {{ row.fault }}</span><span>Total</span>
             </div>
             @for (detail of row.machines; track detail.key) {
               <div class="pareto-row machine">

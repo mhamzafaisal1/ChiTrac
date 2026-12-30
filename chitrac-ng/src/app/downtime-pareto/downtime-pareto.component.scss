@@ -222,7 +222,7 @@
 
   .fault-name { grid-column: 1 / -1; }
   .cause mat-icon { top: 0.85rem; }
-  .cumulative::before { content: 'Cum. '; font-weight: normal; }
+  .cumulative::before { content: 'Total '; font-weight: normal; }
   .subheader > :not(:nth-child(3)) { display: none; }
   .subheader > :nth-child(3) { grid-column: 1 / -1; }
 }
