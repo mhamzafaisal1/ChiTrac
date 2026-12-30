@@ -88,8 +88,28 @@
   position: relative;
   min-height: 420px;
 
+  base-table {
+    height: 93%;
+    border-radius: 4px;
+  }
+
   &:empty {
     display: none;
+  }
+}
+
+.dashboard-container.phone {
+  height: auto;
+
+  .comparison-content,
+  .report-section,
+  .table-container {
+    flex: none;
+    min-height: 0;
+  }
+
+  base-table {
+    height: auto;
   }
 }
 

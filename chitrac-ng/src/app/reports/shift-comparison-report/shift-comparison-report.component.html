@@ -1,5 +1,5 @@
 <app-report-screen #screen [loading]="isLoading">
-<div class="dashboard-container" [class.dark-mode]="isDarkTheme">
+<div class="dashboard-container" [class.dark-mode]="isDarkTheme" [class.phone]="screen.phone()">
   <div class="controls">
     <mat-form-field appearance="outline" class="date-field">
       <mat-label>Date</mat-label>
@@ -57,7 +57,6 @@
           [columns]="columns"
           [rows]="firstDisplayedRows"
           [getCellClass]="getEfficiencyClass"
-          style="height:93%; border-radius: 4px;"
         >
         </base-table>
         <div class="empty-state" *ngIf="!firstRows.length">No data for this shift.</div>
@@ -74,7 +73,6 @@
           [columns]="columns"
           [rows]="secondDisplayedRows"
           [getCellClass]="getEfficiencyClass"
-          style="height:93%; border-radius: 4px;"
         >
         </base-table>
         <div class="empty-state" *ngIf="!secondRows.length">No data for this shift.</div>

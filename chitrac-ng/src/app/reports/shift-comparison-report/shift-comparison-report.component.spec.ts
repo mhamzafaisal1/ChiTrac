@@ -72,7 +72,7 @@ describe('Shift comparison report data', () => {
     expect(component.hasResults).toBeTrue();
   });
 
-  it('keeps rendered grid callbacks and summary data stable across change detection', fakeAsync(() => {
+  function renderReport() {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [ShiftComparisonReportComponent],
@@ -87,6 +87,38 @@ describe('Shift comparison report data', () => {
     report.secondShiftId = 'afternoon';
     report.fetchAnalyticsData();
     fixture.detectChanges(); tick(100); fixture.detectChanges();
+    return fixture;
+  }
+
+  it('fits both phone sections to their grids in detailed and summary modes', fakeAsync(() => {
+    const display = { width: 780, height: 360 };
+    spyOnProperty(window, 'screen').and.returnValue(display as Screen);
+    const fixture = renderReport();
+    const root: HTMLElement = fixture.nativeElement;
+    root.style.width = '780px';
+    root.style.height = '360px';
+    const sections = root.querySelectorAll<HTMLElement>('.report-section');
+    expect(sections.length).toBe(2);
+    for (const summary of [false, true]) {
+      fixture.componentInstance.showSummaryOnly = summary;
+      fixture.detectChanges(); tick(150); fixture.detectChanges();
+      sections.forEach(section => {
+        const grid = section.querySelector('ag-grid-angular')!.getBoundingClientRect();
+        expect(grid.height).toBeGreaterThan(0);
+        expect(grid.height).toBeLessThan(420);
+        expect(Math.abs(section.getBoundingClientRect().bottom - grid.bottom)).toBeLessThan(2);
+      });
+    }
+    Object.assign(display, { width: 1280, height: 800 });
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges(); tick(150);
+    sections.forEach(section => expect(getComputedStyle(section.querySelector('.table-container')!).minHeight).toBe('420px'));
+    fixture.destroy();
+  }));
+
+  it('keeps rendered grid callbacks and summary data stable across change detection', fakeAsync(() => {
+    const fixture = renderReport();
+    const report = fixture.componentInstance;
     const tables = fixture.debugElement.queryAll(By.directive(BaseTableComponent)).map(table => table.componentInstance as BaseTableComponent);
     expect(tables.length).toBe(2);
     const callbacks = tables.map(table => table.getCellClass);
