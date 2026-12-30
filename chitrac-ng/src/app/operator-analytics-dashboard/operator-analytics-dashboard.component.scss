@@ -61,6 +61,11 @@
     line-height: 1.1;
   }
 
+  &.has-sparkline {
+    display: grid;
+    grid-template-columns: auto minmax(min-content, 1fr) minmax(0, 0.7fr);
+  }
+
   &.good {
     border-left-color: var(--sg-color-green);
   }

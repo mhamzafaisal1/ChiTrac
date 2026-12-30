@@ -61,35 +61,15 @@ import { toDateTimeLocalInput } from '../shared/utils/date-input';
 import { ThemeService } from '../services/theme.service';
 import { Subscription } from 'rxjs';
 import { placeholderRows } from '../shared/utils/placeholder-rows';
-interface SummaryCard {
+import { CountSparklineComponent } from '../components/count-sparkline/count-sparkline.component';
+import { CountSparkline, countSparkline, showCountSparkline, SparklineDataPoint } from '../components/count-sparkline/count-sparkline';
+
+interface SummaryCard extends CountSparkline {
   isTimeRange?: boolean;
   label: string;
   value: string | number;
   icon: string;
   tone: string;
-  sparklineData?: SparklineDataPoint[];
-  comparisonSparklineData?: SparklineDataPoint[];
-  sparklineLinePoints?: string;
-  comparisonSparklineLinePoints?: string;
-  sparklineAreaPath?: string;
-  sparklineSegments?: SparklineSegment[];
-}
-
-type SparklineShiftState = "shift" | "break" | "outsideShift";
-
-interface SparklineDataPoint {
-  value: number;
-  shiftState: SparklineShiftState;
-}
-
-interface SparklineRenderPoint extends SparklineDataPoint {
-  x: number;
-  y: number;
-}
-
-interface SparklineSegment {
-  shiftState: SparklineShiftState;
-  linePoints: string;
 }
 
 interface ShiftProjectionSummary {
@@ -112,7 +92,7 @@ interface MachineDashboardLayoutSnapshot {
 @Component({
   selector: "app-machine-dashboard",
   imports: [
-    CommonModule,
+    CommonModule, CountSparklineComponent,
     HttpClientModule,
     FormsModule,
     MatFormFieldModule,
@@ -1069,18 +1049,8 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
 
   private getTotalCountCard(totalCount: number, currentPph: number, cache?: DashboardCacheState | null): SummaryCard {
     const card: SummaryCard = { label: "Total Count", value: totalCount.toLocaleString(), icon: "tag", tone: "neutral" };
-    const timeframe = this.dateTimeService.getTimeframe();
-    // Explicit historical/custom selections must not reuse today's cache or mock line.
-    const showSparkline = timeframe === "today" ||
-      (!timeframe && (this.dateTimeService.getLiveMode() ||
-        (!this.dateTimeService.getConfirmed() && this.isCurrentDayView())));
-    if (!showSparkline) return card;
-    const data = this.getCountSparklineData(cache);
-    return this.withSparkline({
-      ...card,
-      sparklineData: data || this.getMockCountSparklineData(totalCount, currentPph),
-      comparisonSparklineData: data ? this.getYesterdayCountSparklineData(cache) || undefined : undefined,
-    });
+    if (!showCountSparkline(this.dateTimeService, this.startTime, this.endTime)) return card;
+    return { ...card, ...countSparkline(cache, () => this.getMockCountSparklineData(totalCount, currentPph)) };
   }
 
   private getMockCountSparklineData(totalCount: number, currentPph: number): SparklineDataPoint[] {
@@ -1095,133 +1065,6 @@ export class MachineDashboardComponent implements OnInit, OnDestroy {
         shiftState: "shift",
       };
     });
-  }
-
-  private getCountSparklineData(cache?: DashboardCacheState | null): SparklineDataPoint[] | null {
-    const sparkline =
-      cache?.countSparkline ||
-      cache?.dashboard?.counts?.sparkline ||
-      cache?.today?.countSparkline ||
-      cache?.currentShift?.countSparkline;
-    const points = sparkline?.allMachines;
-    if (!Array.isArray(points) || points.length < 2) return null;
-
-    const values = points
-      .map((point) => ({
-        value: Number(point?.count),
-        shiftState: this.normalizeSparklineShiftState(point?.shiftState),
-      }))
-      .filter((point) => Number.isFinite(point.value));
-    return values.length >= 2 ? values : null;
-  }
-
-  private getYesterdayCountSparklineData(cache?: DashboardCacheState | null): SparklineDataPoint[] | null {
-    const sparkline =
-      cache?.countSparkline ||
-      cache?.dashboard?.counts?.sparkline ||
-      cache?.today?.countSparkline ||
-      cache?.currentShift?.countSparkline;
-    const historyPoints = sparkline?.history?.allMachines;
-    const currentStart = new Date(sparkline?.range?.start).getTime();
-    const currentEnd = new Date(sparkline?.range?.end).getTime();
-    if (!Array.isArray(historyPoints) || !Number.isFinite(currentStart) || !Number.isFinite(currentEnd)) return null;
-
-    const dayMs = 24 * 60 * 60 * 1000;
-    const comparisonStart = currentStart - dayMs;
-    const comparisonEnd = currentEnd - dayMs;
-    const values = historyPoints
-      .filter((point) => {
-        const timestamp = new Date(point?.minuteStart).getTime();
-        return Number.isFinite(timestamp) && timestamp >= comparisonStart && timestamp < comparisonEnd;
-      })
-      .map((point) => ({
-        value: Number(point?.count),
-        shiftState: this.normalizeSparklineShiftState(point?.shiftState),
-      }))
-      .filter((point) => Number.isFinite(point.value));
-
-    return values.length >= 2 ? values : null;
-  }
-
-  private withSparkline(card: SummaryCard): SummaryCard {
-    const data = (card.sparklineData || [])
-      .map((point) => ({
-        value: Number(point?.value),
-        shiftState: this.normalizeSparklineShiftState(point?.shiftState),
-      }))
-      .filter((point) => Number.isFinite(point.value));
-    if (data.length < 2) return card;
-    const comparisonData = (card.comparisonSparklineData || [])
-      .map((point) => ({
-        value: Number(point?.value),
-        shiftState: this.normalizeSparklineShiftState(point?.shiftState),
-      }))
-      .filter((point) => Number.isFinite(point.value));
-
-    const width = 160;
-    const height = 48;
-    const values = [
-      ...data.map((point) => point.value),
-      ...comparisonData.map((point) => point.value),
-    ];
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const range = max - min || 1;
-    const points = data.map((value, index) => {
-      const x = (index / (data.length - 1)) * width;
-      const y = height - ((value.value - min) / range) * (height - 8) - 4;
-      return { ...value, x, y };
-    });
-    const linePoints = points.map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" ");
-    const comparisonLinePoints = comparisonData.length >= 2
-      ? comparisonData.map((value, index) => {
-        const x = (index / (comparisonData.length - 1)) * width;
-        const y = height - ((value.value - min) / range) * (height - 8) - 4;
-        return `${x.toFixed(2)},${y.toFixed(2)}`;
-      }).join(" ")
-      : undefined;
-    const areaPath = [
-      `M0,${height}`,
-      ...points.map((point, index) => `${index === 0 ? "L" : "L"}${point.x.toFixed(2)},${point.y.toFixed(2)}`),
-      `L${width},${height}`,
-      "Z",
-    ].join(" ");
-
-    return {
-      ...card,
-      sparklineData: data,
-      comparisonSparklineData: comparisonData,
-      sparklineLinePoints: linePoints,
-      comparisonSparklineLinePoints: comparisonLinePoints,
-      sparklineAreaPath: areaPath,
-      sparklineSegments: this.buildSparklineSegments(points),
-    };
-  }
-
-  private normalizeSparklineShiftState(value: unknown): SparklineShiftState {
-    return value === "break" || value === "outsideShift" ? value : "shift";
-  }
-
-  private buildSparklineSegments(points: SparklineRenderPoint[]): SparklineSegment[] {
-    const segments: { shiftState: SparklineShiftState; points: SparklineRenderPoint[] }[] = [];
-
-    for (let index = 1; index < points.length; index += 1) {
-      const shiftState = points[index].shiftState;
-      const previousPoint = points[index - 1];
-      const point = points[index];
-      const currentSegment = segments[segments.length - 1];
-
-      if (currentSegment?.shiftState === shiftState) {
-        currentSegment.points.push(point);
-      } else {
-        segments.push({ shiftState, points: [previousPoint, point] });
-      }
-    }
-
-    return segments.map((segment) => ({
-      shiftState: segment.shiftState,
-      linePoints: segment.points.map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(" "),
-    }));
   }
 
   private applySummaryCardOrder(cards: SummaryCard[]): SummaryCard[] {

@@ -55,7 +55,10 @@ import { toDateTimeLocalInput } from '../shared/utils/date-input';
 import { ThemeService } from '../services/theme.service';
 import { Subscription } from 'rxjs';
 import { placeholderRows } from '../shared/utils/placeholder-rows';
-interface SummaryCard {
+import { CountSparklineComponent } from '../components/count-sparkline/count-sparkline.component';
+import { CountSparkline, countSparkline, showCountSparkline } from '../components/count-sparkline/count-sparkline';
+
+interface SummaryCard extends CountSparkline {
   label: string;
   value: string | number;
   icon: string;
@@ -74,7 +77,7 @@ interface OperatorDashboardLayoutSnapshot {
 @Component({
     selector: 'app-operator-analytics-dashboard',
     imports: [
-        CommonModule,
+        CommonModule, CountSparklineComponent,
         HttpClientModule,
         FormsModule,
         BaseTableComponent,
@@ -579,7 +582,11 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
       { label: 'Paused Machines', value: machineCounts.paused, icon: 'pause_circle', tone: machineCounts.paused > 0 ? 'warn' : 'neutral' },
       { label: 'Idle/Paused Machines', value: machineCounts.idlePaused, icon: 'motion_photos_paused', tone: machineCounts.idlePaused > 0 ? 'warn' : 'neutral' },
       { label: 'Down Machines', value: machineCounts.down, icon: 'do_not_disturb_on', tone: machineCounts.down > 0 ? 'warn' : 'neutral' },
-      { label: 'Total Count', value: totalCount.toLocaleString(), icon: 'tag', tone: 'neutral' },
+      {
+        label: 'Total Count', value: totalCount.toLocaleString(), icon: 'tag', tone: 'neutral',
+        ...(showCountSparkline(this.dateTimeService, this.startTime, this.endTime)
+          ? countSparkline(this.websocketService.getDashboardCacheSnapshot()) : {}),
+      },
       { label: 'Projected Count', value: projectedCount.toLocaleString(), icon: 'flag', tone: projectedCount >= totalCount ? 'good' : 'neutral' },
       { label: 'Avg Availability', value: `${avgAvailability}%`, icon: 'event_available', tone: this.getPercentSummaryTone(avgAvailability) },
       { label: 'Avg Throughput', value: `${avgThroughput}%`, icon: 'trending_up', tone: this.getPercentSummaryTone(avgThroughput) },
@@ -661,7 +668,7 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
   }
 
   private getSummaryCardVisibilityOptions(): SummaryCardVisibilityOption[] {
-    const cards = this.allSummaryCards.length
+    const cards: SummaryCard[] = this.allSummaryCards.length
       ? this.allSummaryCards
       : this.operatorSummaryCardLabels.map((label) => ({ label, value: '', icon: this.getSummaryCardFallbackIcon(label), tone: 'neutral' }));
 
@@ -671,6 +678,8 @@ export class OperatorAnalyticsDashboardComponent implements OnInit, OnDestroy {
       icon: card.icon,
       value: card.value,
       tone: card.tone,
+      sparklineLinePoints: card.sparklineLinePoints,
+      sparklineAreaPath: card.sparklineAreaPath,
     }));
   }
 

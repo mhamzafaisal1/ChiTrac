@@ -39,7 +39,8 @@ describe('Total Count sparkline timeframe eligibility', () => {
   });
 
   it('hides all chart metadata for other presets and custom ranges, even with cached data or a shift', () => {
-    const readCache = spyOn(dashboard, 'getCountSparklineData').and.callThrough();
+    const readCache = jasmine.createSpy('readCache').and.returnValue(cache.countSparkline);
+    const observedCache = { get countSparkline() { return readCache(); } };
     const mock = spyOn(dashboard, 'getMockCountSparklineData').and.callThrough();
     dates.setConfirmed(true);
     dates.setLiveMode(false);
@@ -47,7 +48,7 @@ describe('Total Count sparkline timeframe eligibility', () => {
       dates.setTimeframe(timeframe);
       for (const shift of ['', 'morning']) {
         dates.setShiftId(shift);
-        const card = dashboard.getTotalCountCard(1234, 100, cache);
+        const card = dashboard.getTotalCountCard(1234, 100, observedCache);
         expect(card).toEqual({ label: 'Total Count', value: (1234).toLocaleString(), icon: 'tag', tone: 'neutral' });
       }
     }

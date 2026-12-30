@@ -26,6 +26,7 @@
       class="summary-card"
       *ngFor="let card of summaryCards; trackBy: trackBySummaryCard"
       [ngClass]="card.tone"
+      [class.has-sparkline]="card.sparklineLinePoints"
       [class.layout-editing]="layoutEditing"
       cdkDrag
       [cdkDragDisabled]="!layoutEditing"
@@ -35,6 +36,7 @@
         <span>{{ card.label }}</span>
         <strong>{{ card.value }}</strong>
       </div>
+      <app-count-sparkline *ngIf="card.sparklineLinePoints" [card]="card" />
     </article>
     <button
       class="summary-card summary-card-config"

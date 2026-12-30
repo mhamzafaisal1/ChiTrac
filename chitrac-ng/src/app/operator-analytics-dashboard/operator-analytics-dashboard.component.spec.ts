@@ -36,7 +36,7 @@ describe('Operator dashboard refresh stability', () => {
       ...[MachineService, MatDialog, PollingService, DashboardTimeframeService, SettingsService, UserService]
         .map(provide => ({ provide, useValue: {} })),
       { provide: OperatorService, useValue: operators },
-      { provide: DateTimeService, useValue: { getShiftId: () => '', getTimeframe: () => '' } },
+      { provide: DateTimeService, useValue: { getShiftId: () => '', getTimeframe: () => '', getLiveMode: () => true } },
       { provide: WebsocketService, useValue: { getDashboardCacheSnapshot: () => ({}) } },
       { provide: LayoutEditService, useValue: { unregister() {} } },
       { provide: PercentBreakpointService, useValue: { getColorClass: () => '', getOeColorClass: () => '', getDashboardColor: () => 'green', getOeDashboardColor: () => 'green' } }
@@ -51,6 +51,36 @@ describe('Operator dashboard refresh stability', () => {
     spyOn(dashboard, 'shouldUseWebsocketDashboardData').and.returnValue(true);
   });
   afterEach(() => { window.scrollTo(0, 0); fixture.destroy(); scrollContainer?.remove(); });
+
+  it('shows the live count trend only on Total Count and clears it for historical or missing data', () => {
+    const cache = spyOn(dashboard.websocketService, 'getDashboardCacheSnapshot').and.returnValue({
+      countSparkline: {
+        allMachines: [{ count: 5 }, { count: 9, shiftState: 'break' }, { count: 3 }],
+        range: { start: '2026-11-20T06:00:00Z', end: '2026-11-20T06:03:00Z' },
+        history: { allMachines: [
+          { minuteStart: '2026-11-19T06:00:00Z', count: 4 },
+          { minuteStart: '2026-11-19T06:01:00Z', count: 7 }
+        ] }
+      }
+    });
+    const render = () => {
+      dashboard.updateSummaryCards(data(10).slice(0, 2));
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelectorAll('.summary-card app-count-sparkline');
+    };
+    const graphs = render();
+    expect(graphs.length).toBe(1);
+    expect(graphs[0].parentElement.querySelector('span').textContent).toBe('Total Count');
+    expect(graphs[0].parentElement.querySelector('strong').textContent).toBe('21');
+    expect(graphs[0].querySelector('.sparkline-line.break')).toBeTruthy();
+    expect(graphs[0].querySelector('.sparkline-comparison-line')).toBeTruthy();
+    dashboard.dateTimeService.getTimeframe = () => 'yesterday';
+    expect(render().length).toBe(0);
+    dashboard.dateTimeService.getTimeframe = () => 'today';
+    expect(render().length).toBe(1);
+    cache.and.returnValue({});
+    expect(render().length).toBe(0);
+  });
 
   for (const scrollMode of ['document', 'container']) it(scrollMode + ' keeps scroll, row nodes, cards, sorting and selection during repeated REST/WebSocket updates', async () => {
     if (scrollMode === 'container') {

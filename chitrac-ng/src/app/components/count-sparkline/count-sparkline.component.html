@@ -1,0 +1,15 @@
+<svg viewBox="0 0 160 48" preserveAspectRatio="none" focusable="false">
+  <polyline
+    class="sparkline-comparison-line"
+    *ngIf="card.comparisonSparklineLinePoints"
+    [attr.points]="card.comparisonSparklineLinePoints"
+  ></polyline>
+  <path class="sparkline-fill" [attr.d]="card.sparklineAreaPath"></path>
+  <polyline
+    class="sparkline-line"
+    *ngFor="let segment of card.sparklineSegments"
+    [class.break]="segment.shiftState === 'break'"
+    [class.outside-shift]="segment.shiftState === 'outsideShift'"
+    [attr.points]="segment.linePoints"
+  ></polyline>
+</svg>
