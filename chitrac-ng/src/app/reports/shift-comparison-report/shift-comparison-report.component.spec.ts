@@ -116,6 +116,35 @@ describe('Shift comparison report data', () => {
     fixture.destroy();
   }));
 
+  it('reserves room for the longest machine and item names in each shift on narrow screens', fakeAsync(() => {
+    spyOnProperty(window, 'screen').and.returnValue({ width: 780, height: 360 } as Screen);
+    const fixture = renderReport();
+    const root: HTMLElement = fixture.nativeElement;
+    root.style.width = '780px';
+    const report = fixture.componentInstance;
+    const longRows = (shift: string) => [
+      { Machine: shift + ' Large Piece Folder Station Number Twenty', Item: 'Total' },
+      { Machine: 'SPL1', Item: shift + ' Extra Large Fitted Sheets and Baby Blankets' },
+    ];
+    report.firstRows = longRows('Morning');
+    report.secondRows = longRows('Afternoon');
+    for (const summary of [false, true, false]) {
+      report.showSummaryOnly = summary;
+      fixture.detectChanges(); tick(150); fixture.detectChanges();
+      const grids = root.querySelectorAll('ag-grid-angular');
+      expect(grids.length).toBe(2);
+      grids.forEach(grid => {
+        const names = grid.querySelectorAll<HTMLElement>('[role="gridcell"][col-id="Machine"], [role="gridcell"][col-id="Item"]');
+        expect(names.length).toBe(summary ? 2 : 4);
+        names.forEach(cell => expect(cell.scrollWidth).withContext(cell.innerText).toBeLessThanOrEqual(cell.clientWidth));
+        const viewport = grid.querySelector('.ag-body-horizontal-scroll-viewport')!;
+        expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth);
+        expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth + 1);
+      });
+    }
+    fixture.destroy();
+  }));
+
   it('keeps rendered grid callbacks and summary data stable across change detection', fakeAsync(() => {
     const fixture = renderReport();
     const report = fixture.componentInstance;
